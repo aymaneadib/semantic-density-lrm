@@ -1,0 +1,12 @@
+torch>=2.1
+transformers>=4.44
+accelerate>=0.30
+datasets>=2.19
+numpy
+scikit-learn
+rouge-score
+pyyaml
+tqdm
+matplotlib
+sentence-transformers   # extension (embedding kernel)
+pandas

@@ -1,0 +1,44 @@
+% =============================================================================
+% main.tex — Project report
+% Build: cd report && latexmk -pdf main.tex
+% Sections live in sections/. Figures are produced by the notebooks in results/
+% and saved to results/figs/ (included directly from there).
+% =============================================================================
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage[margin=2.5cm]{geometry}
+
+\graphicspath{{../results/figs/}}
+
+\title{Semantic Density: Reimplementation and Extension to Large Reasoning Models}
+\author{Aymane Chaoui ADIB, Daniel ...}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+% TODO: abstract (goal, method, main results, LRM extension)
+\end{abstract}
+
+\input{sections/01_introduction}
+\input{sections/02_method}
+% --- Part 1: reimplementation ---
+\input{sections/03_reimplementation}
+\input{sections/04_experiments}
+\input{sections/05_sensitivity}
+% --- Part 2: extension ---
+\input{sections/06_extension_lrm}
+\input{sections/07_conclusion}
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}

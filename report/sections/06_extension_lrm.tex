@@ -1,0 +1,9 @@
+\section{Extension to Large Reasoning Models}
+% TODO (results from results/03_extension_lrm.ipynb, code in src/extension/):
+% - LRM specifics: long <think> traces, 512-token NLI limit, flattening of p^{1/L}.
+% - SD as-is on an LRM (DeepSeek-R1-Distill): results and limits.
+% - Proposed improvement(s) and theoretical justification:
+%   trace as latent variable, p(a|x) = sum_r p(a|r,x) p(r|x), answer-level weights;
+%   and/or another semantic space (embeddings); and/or adaptive number of generations.
+% - Results on GSM8K (+ TriviaQA): original SD vs extension vs SE.
+% - Question: how does the method behave on LRMs?

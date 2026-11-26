@@ -1,0 +1,37 @@
+# Base configuration shared by every experiment.
+# Model configs (configs/reimplementation/*.yaml, configs/extension/*.yaml) override
+# these values (simple one-level merge). Notebooks can override further at call time.
+
+seed: 42
+
+# Data
+datasets: [trivia_qa, sciq, nq_open]   # datasets evaluated by default
+split: validation
+n_questions: 500                       # questions per dataset (fixed subsample via seed)
+n_few_shot: 5                          # few-shot examples in the prompt (0 = zero-shot)
+
+# Generation
+model_name: null                       # set in each model config
+dtype: float16
+device: cuda
+n_references: 10                       # M, number of reference responses
+sampling_method: diverse_beam          # diverse_beam | sampling
+diversity_penalty: 1.0                 # used if diverse_beam
+temperature: 1.0                       # used if sampling
+top_p: 1.0
+max_new_tokens: 64
+
+# NLI
+nli_model: microsoft/deberta-large-mnli
+nli_batch_size: 32
+nli_bidirectional: true
+
+# Semantic Density
+weight_temperature: 1.0                # temperature applied to token probabilities for the weights w_i
+
+# Correctness
+rouge_threshold: 0.3
+
+# Paths
+cache_dir: cache                       # cached generations / NLI matrices (gitignored)
+figs_dir: results/figs                 # figures produced by the notebooks

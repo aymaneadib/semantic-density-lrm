@@ -1,0 +1,7 @@
+# LLM #1: Llama-3.1-8B-Instruct, replication of the paper's experiments.
+model_name: meta-llama/Llama-3.1-8B-Instruct
+short_name: llama3-8b
+chat_template: true
+sampling_method: diverse_beam
+n_references: 10
+max_new_tokens: 64

@@ -1,0 +1,7 @@
+# LLM #2: Mistral-7B-Instruct-v0.3, replication of the paper's experiments.
+model_name: mistralai/Mistral-7B-Instruct-v0.3
+short_name: mistral-7b
+chat_template: true
+sampling_method: diverse_beam
+n_references: 10
+max_new_tokens: 64
