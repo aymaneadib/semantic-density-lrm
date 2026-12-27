@@ -7,36 +7,36 @@
 Une sortie de LRM (DeepSeek-R1 et ses distillations) est un couple *(r, a)* : une trace de raisonnement `<think> … </think>` de plusieurs centaines à milliers de tokens, puis une réponse finale *a* de quelques tokens. C'est la confiance dans *a* qui nous intéresse. Appliquer le papier tel quel pose trois problèmes.
 
 1. **NLI tronquée.** SD compare les sorties deux à deux avec DeBERTa-MNLI, qui lit au plus 512 tokens. Avec l'entrée `question + sortie`, le modèle ne voit que le début du raisonnement, donc jamais la réponse finale. Deux traces qui arrivent à des réponses différentes paraissent « équivalentes » si elles commencent de la même façon.
-2. **Poids écrasés.** Le poids de SD est p(y\|x)^{1/L}, une moyenne géométrique des probabilités de tokens. Avec L ≈ 10³, presque tous ces tokens appartiennent à la trace. Le poids mesure alors la fluidité du raisonnement, pas la probabilité de la réponse, et il ne varie presque pas d'une réponse à l'autre. Le pilote le confirme : entre la réponse au poids le plus faible et celle au poids le plus fort, le rapport vaut 0.84 en moyenne (section 5).
+2. **Poids écrasés.** Le poids de SD est $p(y|x)^{1/L}$, une moyenne géométrique des probabilités de tokens. Avec L ≈ 10³, presque tous ces tokens appartiennent à la trace. Le poids mesure alors la fluidité du raisonnement, pas la probabilité de la réponse, et il ne varie presque pas d'une réponse à l'autre. Le pilote le confirme : entre la réponse au poids le plus faible et celle au poids le plus fort, le rapport vaut 0.84 en moyenne (section 5).
 3. **Coût.** Le *diverse beam search* à 10 faisceaux du papier est impossible avec des traces de milliers de tokens. On passe donc à l'échantillonnage (T = 0.6, top-p = 0.95, la recommandation de DeepSeek). Chaque échantillon coûte cher, et le nombre de références M devient le principal poste de coût.
 
 ## 2. Méthodes proposées
 
 ### (A) SD au niveau de la réponse finale (`sd_answer`, [`answer_density.py`](../codes/answer_density.py))
 
-On traite la trace comme une **variable latente** : p(a\|x) = Σ_r p(a\|r,x) p(r\|x). On garde l'estimateur du papier (éq. 6, noyau d'Epanechnikov de l'éq. 8, distance NLI de l'éq. 9), mais on change ce à quoi il s'applique.
+On traite la trace comme une **variable latente** : $p(a\|x) = \sum_r p(a\|r,x) p(r\|x)$. On garde l'estimateur du papier (éq. 6, noyau d'Epanechnikov de l'éq. 8, distance NLI de l'éq. 9), mais on change ce à quoi il s'applique.
 
-- **Espace sémantique = réponses finales.** La NLI porte sur `question + a_i` contre `question + a_j`. Les textes sont courts, donc il n'y a plus de troncature.
-- **Références = les N échantillons, doublons compris.** Les couples (r_i, a_i) sont des tirages i.i.d. de p(r, a\|x). Une estimation de densité par noyau sur ces tirages intègre la trace par Monte-Carlo, sans poids d'importance. Le papier supprime les doublons parce que le *diverse beam* n'est pas un échantillonneur, et ses poids sont là pour restituer la vraisemblance. Avec un vrai échantillonnage, il faut au contraire **garder** les doublons pour que l'estimateur soit consistant.
-- **Poids = confiance dans la réponse sachant sa trace :** w_i = p(a_i \| r_i, x)^{1/L_{a_i}}, avec la mise à l'échelle par température du papier. Un tirage dont la réponse était hésitante, même après sa propre trace, compte moins.
+- **Espace sémantique = réponses finales.** La NLI porte sur `question + $a_i$` contre `question + $a_j$`. Les textes sont courts, donc il n'y a plus de troncature.
+- **Références = les N échantillons, doublons compris.** Les couples $(r_i, a_i)$ sont des tirages i.i.d. de $p(r, a\|x)$. Une estimation de densité par noyau sur ces tirages intègre la trace par Monte-Carlo, sans poids d'importance. Le papier supprime les doublons parce que le *diverse beam* n'est pas un échantillonneur, et ses poids sont là pour restituer la vraisemblance. Avec un vrai échantillonnage, il faut au contraire **garder** les doublons pour que l'estimateur soit consistant.
+- **Poids = confiance dans la réponse sachant sa trace :** $w_i = p(a_i \| r_i, x)^{1/L_{a_i}}$, avec la mise à l'échelle par température du papier. Un tirage dont la réponse était hésitante, même après sa propre trace, compte moins.
 
-  SD_A(a\* \| x) = Σ_i w_i K(a\*, a_i) / Σ_i w_i,  i = 1..N
+  $$SD_A(a\* \| x) = \sum_i w_i K(a\*, a_i) / \sum_i w_i, \,  i = 1..N$$
 
-- **Cas particulier.** Avec w_i = 1 (`sd_uniform`), SD_A est l'estimateur Monte-Carlo de E_{a∼p(a\|x)} K(a\*, a). C'est un **vote majoritaire « doux »** : il reconnaît que « 5 », « five » et « 5 dollars » sont la même réponse, et qu'une réponse proche vaut mieux qu'une réponse contradictoire.
+- **Cas particulier.** Avec $w_i = 1$ (`sd_uniform`), SD_A est l'estimateur Monte-Carlo de $E_{a\sim p(a\|x)} K(a\*, a)$. C'est un **vote majoritaire « doux »** : il reconnaît que « 5 », « five » et « 5 dollars » sont la même réponse, et qu'une réponse proche vaut mieux qu'une réponse contradictoire.
 
 ### (B) Noyau sur un espace d'embeddings explicite (`sd_embedding`, [`embedding_density.py`](../codes/embedding_density.py))
 
 Le papier ne construit jamais son espace sémantique : il en estime seulement les distances par NLI. Dans cet espace, toutes les réponses ont une norme de ½, et les réponses équivalentes, sans rapport ou contradictoires sont à des distances carrées de 0, ½ et 1. Des embeddings unitaires e_i (all-mpnet-base-v2) remis à la norme ½ donnent **exactement la même géométrie** :
 
-‖e\*/2 − e_i/2‖² = (1 − cos(e\*, e_i)) / 2 ∈ [0, 1],  K = max(0, 1 − d²/h²)
+$$‖e\*/2 − e_i/2‖^2 = (1 − \cos(e\*, e_i)) / 2 \in [0, 1], \,  K = max(0, 1 − d^2/h^2)$$
 
-La largeur de bande h est nécessaire parce que les embeddings de réponses courtes à une même question sont rarement éloignés. Cette variante coûte U embeddings au lieu de U² appels NLI. Sa limite connue est que les embeddings mesurent la proximité thématique, pas la contradiction : « 12 pommes » et « 13 pommes » sont proches. Elle sert donc de baseline peu coûteuse et d'ablation de l'espace sémantique.
+La largeur de bande h est nécessaire parce que les embeddings de réponses courtes à une même question sont rarement éloignés. Cette variante coûte U embeddings au lieu de $U^2$ appels NLI. Sa limite connue est que les embeddings mesurent la proximité thématique, pas la contradiction : « 12 pommes » et « 13 pommes » sont proches. Elle sert donc de baseline peu coûteuse et d'ablation de l'espace sémantique.
 
 ### (C) Nombre de références adaptatif ([`adaptive_sampling.py`](../codes/adaptive_sampling.py))
 
 SD est une moyenne pondérée de valeurs dans [0, 1]. Une fois que les références sont d'accord, en ajouter ne la change presque plus. On tire donc les références une par une, et on s'arrête dès que la SD de la cible est stable :
 
-on s'arrête au premier m ≥ m_min tel que |SD_k − SD_{k−1}| < tol pour les `patience` derniers k.
+on s'arrête au premier m ≥ m_min tel que $|SD_k − SD_{k−1}| < \text{tol}$ pour les `patience` derniers k.
 
 Les questions faciles, où tous les tirages donnent la même réponse, s'arrêtent après 2 ou 3 tirages. Le budget va aux questions où les réponses divergent. L'étude est simulée sur les réponses en cache, dans l'ordre de tirage, avec comme cible la réponse du premier échantillon, celle qu'un utilisateur recevrait. Elle produit une courbe AUROC / nombre moyen d'échantillons, à comparer au N fixe.
 
@@ -44,11 +44,11 @@ Les questions faciles, où tous les tirages donnent la même réponse, s'arrête
 
 | Colonne | Espace / références | Poids |
 |---|---|---|
-| `sd_output` | **le papier tel quel** : NLI sur question + sortie entière (tronquée à 512 tokens) | p(y\|x)^{1/L} sur toute la sortie |
-| `sd_answer` **(A)** | NLI sur question + réponse finale, N échantillons avec doublons | p(a\|r,x)^{1/L_a} |
+| `sd_output` | **le papier tel quel** : NLI sur question + sortie entière (tronquée à 512 tokens) | $p(y\|x)^{1/L}$ sur toute la sortie |
+| `sd_answer` **(A)** | NLI sur question + réponse finale, N échantillons avec doublons | $p(a\|r,x)^{1/L_a}$ |
 | `sd_answer_fullw` | comme (A) | poids du papier (sortie entière) : ablation des poids |
 | `sd_uniform` | comme (A) | 1 : ablation des poids (Monte-Carlo pur) |
-| `sd_embedding` **(B)** | embeddings, d² = (1 − cos)/2, largeur h | comme (A) |
+| `sd_embedding` **(B)** | embeddings, $d^2 = (1 − \cos)/2$, largeur h | comme (A) |
 | `vote` | part des échantillons donnant la réponse (*self-consistency*) | |
 | `se` | entropie sémantique discrète sur les clusters NLI (Farquhar et al., 2024) | |
 | `deg`, `nl_answer`, `nl`, `ne`, `pe` | comme en partie 1, sur les réponses ou les sorties | |
@@ -117,7 +117,7 @@ Config : [`configs/extension/r1_distill_qwen1.5b_cpu.yaml`](../configs/extension
 
 Une sortie coupée n'a pas de réponse, mais elle dit quelque chose : le modèle n'a pas convergé. Le pipeline actuel l'écarte, comme le fait le protocole standard. Une variante naturelle de (A) garde ces tirages au **dénominateur**, comme une masse « sans réponse » à distance 1 de toute réponse :
 
-SD_A⁺(a\*) = Σ_{i valide} w_i K(a\*, a_i) / Σ_{i tous} w_i
+$$SD_A⁺(a\*) = \sum_{i \, valide} w_i K(a\*, a_i) / \sum_{i \, tous} w_i$$
 
 Une réponse soutenue par 1 tirage valide sur 8 aurait alors une confiance faible, au lieu de 1 aujourd'hui (par exemple gsm8k-572 et gsm8k-139). C'est quelques lignes dans `answer_semantic_density`. Elle n'est pas implémentée, mais c'est l'extension la plus directement motivée par ce qu'on observe.
 
@@ -131,11 +131,11 @@ python codes/run_extension.py --config configs/extension/r1_distill_qwen7b.yaml
 python codes/run_extension.py --config configs/extension/r1_distill_qwen7b.yaml --set n_questions=20
 ```
 
-La config porte sur 200 questions GSM8K et 200 TriviaQA, avec N = 10 échantillons, au plus 4096 tokens, T = 0.6 et top-p = 0.95. Les études utilisent les largeurs h ∈ {0.25, 0.35, 0.5, 0.7, 1.0} et les tolérances adaptatives tol ∈ {0.2, 0.1, 0.05, 0.02, 0.01}. Le temps se compte en heures sur un GPU de 24 Go. Pour aller plus vite : `--no-output-nli` saute la NLI sur les sorties entières (la baseline `sd_output`), qui est l'étape la plus chère après la génération.
+La config porte sur 200 questions GSM8K et 200 TriviaQA, avec N = 10 échantillons, au plus 4096 tokens, T = 0.6 et top-p = 0.95. Les études utilisent les largeurs $h \in \{0.25, 0.35, 0.5, 0.7, 1.0\}$ et les tolérances adaptatives \text{tol} \in \{0.2, 0.1, 0.05, 0.02, 0.01\}$. Le temps se compte en heures sur un GPU de 24 Go. Pour aller plus vite : `--no-output-nli` saute la NLI sur les sorties entières (la baseline `sd_output`), qui est l'étape la plus chère après la génération.
 
 Prochaines étapes :
 1. **Lancer le run GPU**, d'abord avec `n_questions=20` pour mesurer la vitesse et le taux de troncature (si celui-ci dépasse 10 %, passer à 8192 tokens).
 2. **Comparer (A) avec `sd_output` (le papier tel quel) et avec `vote`.** C'est la question centrale : SD apporte-t-elle quelque chose par rapport au vote majoritaire sur un LRM ?
-3. **Comparer les poids :** `sd_answer`, `sd_answer_fullw` et `sd_uniform`, pour savoir si p(a\|r,x) est informatif.
+3. **Comparer les poids :** `sd_answer`, `sd_answer_fullw` et `sd_uniform`, pour savoir si $p(a\|r,x)$ est informatif.
 4. **Tracer la courbe budget / AUROC de (C)**, à comparer à M fixe.
 5. Si la troncature reste significative, **implémenter et évaluer SD_A⁺**.
