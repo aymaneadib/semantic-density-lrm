@@ -99,16 +99,16 @@ From the paper (Section 4 and Appendix A.1), and, where it is silent, from the o
 - **Generation.** Diverse beam search with 10 groups of one beam, diversity penalty 1.0, at most 32 new tokens.
   It stops at the first period, and the first tokens of "Question:", "Answer:", "Q:" and the newline are banned.
   Responses are trimmed at the original list of stop strings, and duplicates (exact match) are removed.
-- **Likelihoods** are recomputed on the trimmed responses. The SD weights are p(y|x)^(1/L) with token
-  probabilities softmax(z/T) at T = 0.1. The baselines use T = 1.
+- **Likelihoods** are recomputed on the trimmed responses. The SD weights are $p(y|x)^(1/L)$ with token
+  probabilities softmax($z/T$) at $T = 0.1$. The baselines use $T = 1$.
 - **NLI**: `microsoft/deberta-large-mnli`, each response prefixed by its question, all ordered pairs (self pairs
   included), both directions averaged. As in the original code, each pair is fed as one text
   `premise [SEP] hypothesis`.
 - **SD**: Eq. (9) for the expected squared distance, the Epanechnikov kernel of Eq. (8), and the weighted sum
   of Eq. (6) over the unique responses, the target included.
 - **SE**, as in the code of Kuhn et al.: two responses are merged unless one direction predicts a contradiction.
-  SE is then -1/K sum_C log p(C|x), with length-normalized likelihoods.
-  **PE** = -mean log p(y|x), **NE** = -mean log p(y|x)/L, **NL** = log p(y|x)/L. **Deg** = mean
+  SE is then $-1/K sum_C log p(C|x)$, with length-normalized likelihoods.
+  **PE** = -mean $log p(y|x)$, **NE** = -mean $log p(y|x)/L$, **NL** = $log p(y|x)/L$. **Deg** = mean
   bidirectional entailment probability with the references.
 - **P(True)**: the prompt of Kadavath et al. The 5 first responses are the "brainstormed ideas", and the few-shot
   examples are the last 10 questions of the run, labeled with ROUGE. The score is the probability of " True".
@@ -168,9 +168,9 @@ over the outputs; it gives exactly the values of a re-scoring pass (checked).
 |---|---|---|
 | `sd_output` | the paper as is: NLI on question + whole output (truncated to 512 tokens) | p(y\|x)^(1/L), whole output |
 | `sd_answer` (A, ours) | NLI on question + final answer; the N samples, duplicates kept | p(a\|r,x)^(1/L_a), answer tokens only |
-| `sd_answer_fullw` | same as (A) | p(y\|x)^(1/L) of the paper |
+| `sd_answer_fullw` | same as (A) | $p(y\|x)^(1/L)$ of the paper |
 | `sd_uniform` | same as (A) | 1 (Monte-Carlo estimate) |
-| `sd_embedding` (B) | unit embeddings, d^2 = (1 - cos)/2, bandwidth h | as (A) |
+| `sd_embedding` (B) | unit embeddings, $d^2 = (1 - cos)/2$, bandwidth h | as (A) |
 | `vote` | share of the samples giving the answer (self-consistency) | |
 | `se` | discrete semantic entropy over NLI clusters of the samples (Farquhar et al., 2024) | |
 | `deg`, `nl_answer`, `nl`, `ne`, `pe` | as in Part 1, on answers or whole outputs | |
