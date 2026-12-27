@@ -107,8 +107,8 @@ From the paper (Section 4 and Appendix A.1), and, where it is silent, from the o
 - **SD**: Eq. (9) for the expected squared distance, the Epanechnikov kernel of Eq. (8), and the weighted sum
   of Eq. (6) over the unique responses, the target included.
 - **SE**, as in the code of Kuhn et al.: two responses are merged unless one direction predicts a contradiction.
-  SE is then $-1/K sum_C log p(C|x)$, with length-normalized likelihoods.
-  **PE** = -mean $log p(y|x)$, **NE** = -mean $log p(y|x)/L$, **NL** = $log p(y|x)/L$. **Deg** = mean
+  SE is then $-1/K \sum_C \log p(C|x)$, with length-normalized likelihoods.
+  **PE** = -mean $\log p(y|x)$, **NE** = -mean $\log p(y|x)/L$, **NL** = $\log p(y|x)/L$. **Deg** = mean
   bidirectional entailment probability with the references.
 - **P(True)**: the prompt of Kadavath et al. The 5 first responses are the "brainstormed ideas", and the few-shot
   examples are the last 10 questions of the run, labeled with ROUGE. The score is the probability of " True".
@@ -153,13 +153,13 @@ python codes/run_extension.py --config configs/extension/r1_distill_qwen1.5b_cpu
 The notebook `results/03_extension_lrm.ipynb` reads the same cache.
 
 **Protocol.** Zero-shot chat prompt asking for the final answer in `\boxed{}` (DeepSeek's recommendation).
-N = 10 responses sampled at T = 0.6, top-p = 0.95: diverse beam search is not affordable with traces of
+N = 10 responses sampled at $T = 0.6$, top-p = 0.95: diverse beam search is not affordable with traces of
 thousands of tokens. An output is split at `</think>`, and its final answer is the content of the last `\boxed{}`
 after it (otherwise the last number for GSM8K, the first line for QA). Outputs cut before `</think>` are invalid
 and left out. Answers are deduplicated on a normalized key (canonical number for GSM8K, SQuAD normalization
 otherwise). Each unique answer is a target ("unique"), and "first" evaluates only the answer of the first sample.
 Correctness: exact numeric match for GSM8K, ROUGE-L > 0.3 for TriviaQA. The log-probability of every sampled
-token is recorded *during* generation, from the raw logits, at T in {0.1, 0.25, 0.5, 1}. This avoids a second pass
+token is recorded *during* generation, from the raw logits, at $T$ in {0.1, 0.25, 0.5, 1}. This avoids a second pass
 over the outputs; it gives exactly the values of a re-scoring pass (checked).
 
 **Methods** (all "higher = more confident"):
@@ -170,7 +170,7 @@ over the outputs; it gives exactly the values of a re-scoring pass (checked).
 | `sd_answer` (A, ours) | NLI on question + final answer; the N samples, duplicates kept | p(a\|r,x)^(1/L_a), answer tokens only |
 | `sd_answer_fullw` | same as (A) | $p(y\|x)^(1/L)$ of the paper |
 | `sd_uniform` | same as (A) | 1 (Monte-Carlo estimate) |
-| `sd_embedding` (B) | unit embeddings, $d^2 = (1 - cos)/2$, bandwidth h | as (A) |
+| `sd_embedding` (B) | unit embeddings, $d^2 = (1 - \cos)/2$, bandwidth h | as (A) |
 | `vote` | share of the samples giving the answer (self-consistency) | |
 | `se` | discrete semantic entropy over NLI clusters of the samples (Farquhar et al., 2024) | |
 | `deg`, `nl_answer`, `nl`, `ne`, `pe` | as in Part 1, on answers or whole outputs | |
