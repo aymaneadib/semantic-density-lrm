@@ -107,8 +107,8 @@ From the paper (Section 4 and Appendix A.1), and, where it is silent, from the o
 - **SD**: Eq. (9) for the expected squared distance, the Epanechnikov kernel of Eq. (8), and the weighted sum
   of Eq. (6) over the unique responses, the target included.
 - **SE**, as in the code of Kuhn et al.: two responses are merged unless one direction predicts a contradiction.
-  SE is then $-1/K \sum_C \log~p(C|x)$, with length-normalized likelihoods.
-  **PE** = -mean $\log~p(y|x)$, **NE** = -mean $\log~p(y|x)/L$, **NL** = $\log~p(y|x)/L$. **Deg** = mean
+  SE is then $-1/K \sum_C \log \, p(C|x)$, with length-normalized likelihoods.
+  **PE** = -mean $\log \, p(y|x)$, **NE** = -mean $\log\, p(y|x)/L$, **NL** = $\log\, p(y|x)/L$. **Deg** = mean
   bidirectional entailment probability with the references.
 - **P(True)**: the prompt of Kadavath et al. The 5 first responses are the "brainstormed ideas", and the few-shot
   examples are the last 10 questions of the run, labeled with ROUGE. The score is the probability of " True".
