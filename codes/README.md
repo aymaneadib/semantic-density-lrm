@@ -99,7 +99,7 @@ From the paper (Section 4 and Appendix A.1), and, where it is silent, from the o
 - **Generation.** Diverse beam search with 10 groups of one beam, diversity penalty 1.0, at most 32 new tokens.
   It stops at the first period, and the first tokens of "Question:", "Answer:", "Q:" and the newline are banned.
   Responses are trimmed at the original list of stop strings, and duplicates (exact match) are removed.
-- **Likelihoods** are recomputed on the trimmed responses. The SD weights are $p(y|x)^(1/L)$ with token
+- **Likelihoods** are recomputed on the trimmed responses. The SD weights are $p(y|x)^{1/L}$ with token
   probabilities softmax($z/T$) at $T = 0.1$. The baselines use $T = 1$.
 - **NLI**: `microsoft/deberta-large-mnli`, each response prefixed by its question, all ordered pairs (self pairs
   included), both directions averaged. As in the original code, each pair is fed as one text
@@ -107,8 +107,8 @@ From the paper (Section 4 and Appendix A.1), and, where it is silent, from the o
 - **SD**: Eq. (9) for the expected squared distance, the Epanechnikov kernel of Eq. (8), and the weighted sum
   of Eq. (6) over the unique responses, the target included.
 - **SE**, as in the code of Kuhn et al.: two responses are merged unless one direction predicts a contradiction.
-  SE is then $-1/K \sum_C \log p(C|x)$, with length-normalized likelihoods.
-  **PE** = -mean $\log p(y|x)$, **NE** = -mean $\log p(y|x)/L$, **NL** = $\log p(y|x)/L$. **Deg** = mean
+  SE is then $-\frac{1}{K} \sum_C \log~p(C|x)$, with length-normalized likelihoods.
+  **PE** = -mean $\log~p(y|x)$, **NE** = -mean $\log~p(y|x)/L$, **NL** = $\log~p(y|x)/L$. **Deg** = mean
   bidirectional entailment probability with the references.
 - **P(True)**: the prompt of Kadavath et al. The 5 first responses are the "brainstormed ideas", and the few-shot
   examples are the last 10 questions of the run, labeled with ROUGE. The score is the probability of " True".
