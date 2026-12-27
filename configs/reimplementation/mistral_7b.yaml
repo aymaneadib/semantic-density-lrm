@@ -1,7 +1,5 @@
-# LLM #2: Mistral-7B-Instruct-v0.3, replication of the paper's experiments.
+# LLM #2: Mistral-7B-Instruct-v0.3 (model chosen for the project, see README).
+# Same plain few-shot prompt as in the paper (no chat template).
+# The paper itself used the base model mistralai/Mistral-7B-v0.1: see mistral_7b_base.yaml.
 model_name: mistralai/Mistral-7B-Instruct-v0.3
 short_name: mistral-7b
-chat_template: true
-sampling_method: diverse_beam
-n_references: 10
-max_new_tokens: 64

@@ -1,0 +1,53 @@
+import numpy as np
+import pytest
+
+from nli import _label_columns, encode_pairs, nli_matrix
+
+
+@pytest.mark.parametrize("id2label, columns", [
+    ({0: "CONTRADICTION", 1: "NEUTRAL", 2: "ENTAILMENT"}, [0, 1, 2]),  # microsoft/deberta-large-mnli
+    ({0: "entailment", 1: "neutral", 2: "contradiction"}, [2, 1, 0]),
+    ({0: "contradiction", 1: "entailment", 2: "neutral"}, [0, 2, 1]),  # cross-encoder/nli-deberta-v3-*
+])
+def test_nli_outputs_are_reordered(id2label, columns):
+    assert _label_columns(id2label) == columns
+
+
+def test_two_class_nli_models_are_refused():
+    with pytest.raises(ValueError):
+        _label_columns({0: "entailment", 1: "not_entailment"})
+
+
+class RecordingTokenizer:
+    """Stands for a tokenizer: remembers the texts it is called with."""
+
+    def __init__(self, sep_token):
+        self.sep_token = sep_token
+
+    def __call__(self, *texts, **kwargs):
+        return texts
+
+
+def test_bert_style_tokenizers_get_the_format_of_the_original_code():
+    calls = encode_pairs(RecordingTokenizer("[SEP]"), ["Q? Paris"], ["Q? Lyon"])
+    assert calls == (["Q? Paris [SEP] Q? Lyon"],)
+
+
+def test_other_tokenizers_get_their_pair_format():
+    calls = encode_pairs(RecordingTokenizer("</s>"), ["Q? Paris"], ["Q? Lyon"])
+    assert calls == (["Q? Paris"], ["Q? Lyon"])
+
+
+class EchoNLI:
+    """Stands for an NLIModel: the 'probabilities' encode which texts were compared."""
+
+    def predict(self, premises, hypotheses):
+        return np.array([[len(p), len(h), 0.0] for p, h in zip(premises, hypotheses)])
+
+
+def test_nli_matrix_covers_every_ordered_pair():
+    probs = nli_matrix(EchoNLI(), "Q?", ["a", "bbb"])
+    assert probs.shape == (2, 2, 3)
+    # entry [i, j]: premise = question + response i, hypothesis = question + response j
+    np.testing.assert_array_equal(probs[..., 0], [[4, 4], [6, 6]])
+    np.testing.assert_array_equal(probs[..., 1], [[4, 6], [4, 6]])

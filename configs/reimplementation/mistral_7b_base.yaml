@@ -1,0 +1,3 @@
+# Exact model of the paper ("Mistral-7B" in Table 1), to compare with the published numbers.
+model_name: mistralai/Mistral-7B-v0.1
+short_name: mistral-7b-base

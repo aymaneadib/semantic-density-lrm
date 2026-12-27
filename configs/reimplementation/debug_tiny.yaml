@@ -1,0 +1,10 @@
+# Tiny models to check the whole pipeline on a CPU in a few minutes.
+# The numbers it produces are meaningless: use it only to test the code.
+model_name: HuggingFaceTB/SmolLM2-135M
+short_name: debug-smollm2
+dtype: float32
+device: cpu
+n_questions: 8
+nli_model: cross-encoder/nli-deberta-v3-xsmall
+p_true_n_few_shot: 3
+n_bootstrap: 50

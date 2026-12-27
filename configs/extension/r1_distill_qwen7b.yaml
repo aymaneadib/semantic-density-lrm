@@ -1,24 +1,33 @@
-# LRM: DeepSeek-R1-Distill-Qwen-7B (switch to the 1.5B version if GPU memory is limited).
-# Diverse beam search is too expensive with long reasoning traces, so we use
-# temperature sampling (values recommended by DeepSeek for R1).
+# Part 2: Semantic Density on a Large Reasoning Model, DeepSeek-R1-Distill-Qwen-7B
+# (~15 GB in bfloat16; r1_distill_qwen1.5b_cpu.yaml is the small version).
+# Every key of configs/base.yaml not set here keeps its value (NLI model, T = 0.1
+# for the weights, ROUGE-L threshold, seeds...).
 model_name: deepseek-ai/DeepSeek-R1-Distill-Qwen-7B
 short_name: r1-distill-7b
-chat_template: true
+dtype: bfloat16
 datasets: [gsm8k, trivia_qa]
-split: test
-n_questions: 200
-n_few_shot: 0
+n_questions: 200                 # first 200 questions of the seeded shuffle
+
+# Diverse beam search is too expensive with long traces: temperature sampling with
+# the settings recommended by DeepSeek for R1.
 sampling_method: sampling
 temperature: 0.6
 top_p: 0.95
-n_references: 10
-max_new_tokens: 2048
-dtype: bfloat16
+n_references: 10                 # N samples per question
+generation_batch_size: 10        # samples generated together (lower it if memory is short)
+max_new_tokens: 4096             # outputs cut before "</think>" are invalid
+likelihood_temperatures: [0.1, 0.25, 0.5, 1.0]
+p_true: false                    # not evaluated on the LRM (prompts of thousands of tokens)
 
-# Extension-specific
-answer_only_nli: true                  # NLI on the extracted final answer (without the trace)
-answer_only_weights: true              # weights w_i computed on the answer tokens only
-embedding_model: sentence-transformers/all-mpnet-base-v2   # for the embedding-kernel variant
-embedding_bandwidth: 1.0
-adaptive_tol: 0.02                     # adaptive number of references: stop when |ΔSD| < tol
+# NLI on whole outputs (SD as is): 512-token inputs, smaller batches
+nli_batch_size_outputs: 16
+
+# (B) embedding kernel
+embedding_model: sentence-transformers/all-mpnet-base-v2
+embedding_bandwidth: 0.5
+embedding_bandwidths: [0.25, 0.35, 0.5, 0.7, 1.0]
+
+# (C) adaptive number of samples: stop when |SD_m - SD_{m-1}| < tol twice in a row
+adaptive_tols: [0, 0.2, 0.1, 0.05, 0.02, 0.01]
 adaptive_patience: 2
+adaptive_min_refs: 2

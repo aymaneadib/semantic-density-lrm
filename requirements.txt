@@ -1,8 +1,9 @@
 torch>=2.1
-transformers>=4.44
+transformers>=4.56      # from_pretrained(dtype=...), diverse beam search from the Hub
 accelerate>=0.30
 datasets>=2.19
 numpy
+scipy
 scikit-learn
 rouge-score
 pyyaml
@@ -10,3 +11,4 @@ tqdm
 matplotlib
 sentence-transformers   # extension (embedding kernel)
 pandas
+pytest                  # tests of codes/ (python -m pytest codes/tests)

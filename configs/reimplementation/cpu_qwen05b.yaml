@@ -1,0 +1,9 @@
+# CPU proxy of the Part 1 protocol (no GPU available): a 0.5B instruct model instead of
+# Llama-3.1-8B / Mistral-7B, same protocol otherwise. Used for the reduced-scale runs
+# reported in results/results-Part1.md; numbers are not comparable to the paper's.
+model_name: Qwen/Qwen2.5-0.5B-Instruct
+short_name: qwen2.5-0.5b
+dtype: float32
+device: cpu
+nli_batch_size: 32
+n_bootstrap: 200

@@ -1,37 +1,61 @@
 # Base configuration shared by every experiment.
 # Model configs (configs/reimplementation/*.yaml, configs/extension/*.yaml) override
-# these values (simple one-level merge). Notebooks can override further at call time.
+# these values (one-level merge), and code can override them again at call time:
+#     load_config("configs/reimplementation/llama3_8b.yaml", n_questions=100)
+# Unless stated otherwise, values follow Qiu & Miikkulainen (2024), Appendix A.1,
+# and the original code (github.com/cognizant-ai-labs/semantic-density-paper).
 
-seed: 42
+seed: 10                               # seed of the original generation scripts
 
 # Data
 datasets: [trivia_qa, sciq, nq_open]   # datasets evaluated by default
-split: validation
-n_questions: 500                       # questions per dataset (fixed subsample via seed)
-n_few_shot: 5                          # few-shot examples in the prompt (0 = zero-shot)
+dataset_source: litcab                 # SciQ / NQ: LitCab test files, as in the paper ("hf" = HF Hub copies)
+n_questions: null                      # null = paper subsets (TriviaQA 1705, SciQ 990, NQ 1800);
+                                       # an int keeps only the first n of them (quick runs)
+data_seed: 10                          # seed of datasets.train_test_split when drawing the questions
+n_few_shot: 10                         # 10-shot prompt of Kuhn et al. (2023)
 
-# Generation
+# LLM
 model_name: null                       # set in each model config
+short_name: null
 dtype: float16
-device: cuda
-n_references: 10                       # M, number of reference responses
-sampling_method: diverse_beam          # diverse_beam | sampling
-diversity_penalty: 1.0                 # used if diverse_beam
-temperature: 1.0                       # used if sampling
-top_p: 1.0
-max_new_tokens: 64
+device: cuda                           # "auto" spreads the model over several GPUs (needs accelerate)
 
-# NLI
+# Reference responses (step 1 of Algorithm 1)
+sampling_method: diverse_beam          # diverse_beam (paper) | sampling (ablation)
+n_references: 10                       # M: responses generated per question
+diversity_penalty: 1.0                 # diverse beam search, num_beams = num_beam_groups = M
+temperature: 1.0                       # sampling only
+top_p: 1.0                             # sampling only
+max_new_tokens: 32
+# "Trimming the redundant continuations": a response is cut at the first occurrence
+# of each of these strings, in this order (list of the original code).
+stop_strings: [".", "\n", "Q:", "A:", "question:", "answer:", "Question:", "Answer:",
+               "Questions:", "questions:", "QUESTION:", "ANSWER:", ":"]
+
+# Token probabilities
+weight_temperature: 0.1                # temperature scaling of the token probabilities behind the SD weights
+likelihood_temperatures: [0.1, 0.25, 0.5, 1.0, 2.0]   # log-likelihoods stored for every response
+                                                     # (1.0 is used by the baselines)
+
+# P(True) baseline (Kadavath et al., 2022), prompt of the original code
+p_true: true
+p_true_n_few_shot: 10                  # last questions of the run used as few-shot examples
+p_true_n_ideas: 5                      # "brainstormed ideas" shown in the prompt
+
+# NLI (step 2 of Algorithm 1)
 nli_model: microsoft/deberta-large-mnli
-nli_batch_size: 32
-nli_bidirectional: true
+nli_batch_size: 64
 
-# Semantic Density
-weight_temperature: 1.0                # temperature applied to token probabilities for the weights w_i
+# Semantic entropy clustering: "no_contradiction" (original code of Kuhn et al., used by the
+# paper) or "entailment" (bidirectional entailment, as written in Kuhn et al.'s paper)
+se_clustering: no_contradiction
 
-# Correctness
-rouge_threshold: 0.3
+# Evaluation
+rouge_threshold: 0.3                   # correct iff ROUGE-L > 0.3
+n_bootstrap: 1000                      # bootstrap resamples (of questions) for confidence intervals
 
-# Paths
-cache_dir: cache                       # cached generations / NLI matrices (gitignored)
-figs_dir: results/figs                 # figures produced by the notebooks
+# Paths (relative to the repository root)
+cache_dir: cache                       # generations, NLI matrices, P(True) (gitignored)
+figs_dir: results/figs
+tables_dir: results/tables
