@@ -107,7 +107,7 @@ From the paper (Section 4 and Appendix A.1), and, where it is silent, from the o
 - **SD**: Eq. (9) for the expected squared distance, the Epanechnikov kernel of Eq. (8), and the weighted sum
   of Eq. (6) over the unique responses, the target included.
 - **SE**, as in the code of Kuhn et al.: two responses are merged unless one direction predicts a contradiction.
-  SE is then $-\frac{1}{K} \sum_C \log~p(C|x)$, with length-normalized likelihoods.
+  SE is then $-1/K \sum_C \log~p(C|x)$, with length-normalized likelihoods.
   **PE** = -mean $\log~p(y|x)$, **NE** = -mean $\log~p(y|x)/L$, **NL** = $\log~p(y|x)/L$. **Deg** = mean
   bidirectional entailment probability with the references.
 - **P(True)**: the prompt of Kadavath et al. The 5 first responses are the "brainstormed ideas", and the few-shot
@@ -168,7 +168,7 @@ over the outputs; it gives exactly the values of a re-scoring pass (checked).
 |---|---|---|
 | `sd_output` | the paper as is: NLI on question + whole output (truncated to 512 tokens) | p(y\|x)^(1/L), whole output |
 | `sd_answer` (A, ours) | NLI on question + final answer; the N samples, duplicates kept | p(a\|r,x)^(1/L_a), answer tokens only |
-| `sd_answer_fullw` | same as (A) | $p(y\|x)^(1/L)$ of the paper |
+| `sd_answer_fullw` | same as (A) | $p(y|x)^{1/L}$ of the paper |
 | `sd_uniform` | same as (A) | 1 (Monte-Carlo estimate) |
 | `sd_embedding` (B) | unit embeddings, $d^2 = (1 - \cos)/2$, bandwidth h | as (A) |
 | `vote` | share of the samples giving the answer (self-consistency) | |
