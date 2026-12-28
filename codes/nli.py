@@ -31,6 +31,9 @@ CONTRADICTION, NEUTRAL, ENTAILMENT = 0, 1, 2
 # versions of torch refuse to load with weights_only=True.
 OLD_FORMAT_MODELS = ("microsoft/deberta-large-mnli", "microsoft/deberta-base-mnli")
 
+# Input size of the NLI models. The deberta-*-mnli tokenizers set no limit of their own.
+MAX_LENGTH = 512
+
 # One NLI model in memory at a time.
 _loaded: dict = {}
 
@@ -98,11 +101,23 @@ def encode_pairs(tokenizer, premises: list[str], hypotheses: list[str]):
     the paper, it is what the published numbers were computed with. Other
     tokenizers (RoBERTa: "</s></s>" between the texts) get the pair format they
     were trained with.
+
+    Long texts (whole outputs of a reasoning model) are cut to their beginning, each
+    one to half of the input: cutting the joined text would drop the hypothesis.
     """
     if tokenizer.sep_token == "[SEP]":
-        texts = [f"{premise} [SEP] {hypothesis}" for premise, hypothesis in zip(premises, hypotheses)]
-        return tokenizer(texts, padding=True, truncation=True, return_tensors="pt")
-    return tokenizer(premises, hypotheses, padding=True, truncation=True, return_tensors="pt")
+        half = MAX_LENGTH // 2 - 2  # room for the special tokens
+        texts = [f"{_clip(tokenizer, premise, half)} [SEP] {_clip(tokenizer, hypothesis, half)}"
+                 for premise, hypothesis in zip(premises, hypotheses)]
+        return tokenizer(texts, padding=True, truncation=True, max_length=MAX_LENGTH, return_tensors="pt")
+    return tokenizer(premises, hypotheses, padding=True, truncation=True, max_length=MAX_LENGTH,
+                     return_tensors="pt")
+
+
+def _clip(tokenizer, text: str, n_tokens: int) -> str:
+    """`text` itself if it has at most n_tokens tokens, else its first n_tokens tokens."""
+    ids = tokenizer(text, add_special_tokens=False).input_ids
+    return text if len(ids) <= n_tokens else tokenizer.decode(ids[:n_tokens])
 
 
 def nli_matrix(nli: NLIModel, question: str, responses: list[str]) -> np.ndarray:

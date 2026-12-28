@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
@@ -25,7 +27,12 @@ class RecordingTokenizer:
         self.sep_token = sep_token
 
     def __call__(self, *texts, **kwargs):
+        if kwargs.get("add_special_tokens") is False:  # token count of one text: one per word
+            return SimpleNamespace(input_ids=texts[0].split())
         return texts
+
+    def decode(self, ids):
+        return " ".join(ids)
 
 
 def test_bert_style_tokenizers_get_the_format_of_the_original_code():
@@ -36,6 +43,13 @@ def test_bert_style_tokenizers_get_the_format_of_the_original_code():
 def test_other_tokenizers_get_their_pair_format():
     calls = encode_pairs(RecordingTokenizer("</s>"), ["Q? Paris"], ["Q? Lyon"])
     assert calls == (["Q? Paris"], ["Q? Lyon"])
+
+
+def test_long_texts_are_cut_so_that_both_stay_in_the_input():
+    premise, hypothesis = "a " * 1000, "b " * 1000
+    [text] = encode_pairs(RecordingTokenizer("[SEP]"), [premise], [hypothesis])[0]
+    left, right = text.split(" [SEP] ")
+    assert left.split() == ["a"] * 254 and right.split() == ["b"] * 254
 
 
 class EchoNLI:
