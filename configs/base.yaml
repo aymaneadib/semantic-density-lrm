@@ -41,6 +41,7 @@ likelihood_temperatures: [0.1, 0.25, 0.5, 1.0, 2.0]   # log-likelihoods stored f
 
 # P(True) baseline (Kadavath et al., 2022), prompt of the original code
 p_true: true
+p_true_batch_size: 4                   # prompts scored together (lower it if memory is short)
 p_true_n_few_shot: 10                  # last questions of the run used as few-shot examples
 p_true_n_ideas: 5                      # "brainstormed ideas" shown in the prompt
 

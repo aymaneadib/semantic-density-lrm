@@ -175,7 +175,10 @@ def get_p_true(cfg: dict, dataset: str, records: list[dict], overwrite: bool = F
         for k, record in enumerate(tqdm(todo, desc=f"P(True) {run_name(cfg, dataset)}")):
             ideas = _ideas(record, cfg)
             prompts = [few_shot + p_true_prompt(record["question"], ideas, text) for text in _texts(record)]
-            scored = continuation_logprobs(model, tokenizer, prompts, [" True"] * len(prompts), [1.0])
+            scored = []
+            for start in range(0, len(prompts), cfg["p_true_batch_size"]):  # long prompts (memory)
+                batch = prompts[start:start + cfg["p_true_batch_size"]]
+                scored += continuation_logprobs(model, tokenizer, batch, [" True"] * len(batch), [1.0])
             # The original code keeps the mean log-likelihood of " True"; exp() makes it a probability.
             values = [math.exp(s["logprob"]["1"] / s["n_tokens"]) for s in scored]
             cache["values"][record["id"]] = {"texts": _texts(record), "p_true": values}
