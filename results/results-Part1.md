@@ -10,7 +10,7 @@
 | 1. Réponses de référence | [`model.py`](../codes/model.py) | *Diverse beam search* : 10 groupes de 1 faisceau, pénalité de diversité 1.0, 32 nouveaux tokens. Coupe aux chaînes d'arrêt du code original, puis dédoublonnage. |
 | Probabilités des tokens | [`model.py`](../codes/model.py) | Log-vraisemblances recalculées sur les réponses coupées, à plusieurs températures (0.1 pour les poids de SD, 1 pour les baselines). |
 | 2. Relations sémantiques | [`nli.py`](../codes/nli.py) | `microsoft/deberta-large-mnli`, question en préfixe, toutes les paires ordonnées (auto-paires incluses), moyenne des deux directions. |
-| 3. Densité sémantique | [`semantic_density.py`](../codes/semantic_density.py) | Distance attendue E‖v\*−v_i‖² = p_c + ½ p_n (éq. 9), noyau d'Epanechnikov K = 1 − d² (éq. 8), somme pondérée sur les réponses uniques, cible incluse (éq. 6), poids p(y_i\|x)^{1/L} à T = 0.1. |
+| 3. Densité sémantique | [`semantic_density.py`](../codes/semantic_density.py) | Distance attendue $E‖v*−v_i‖^2 = p_c  + \frac{1}{2} p_n$ (éq. 9), noyau d'Epanechnikov $K = 1 − d^2$ (éq. 8), somme pondérée sur les réponses uniques, cible incluse (éq. 6), poids $p(y_i\|²x)^{1/L}$ à $T = 0.1$ |
 | Baselines | [`baselines.py`](../codes/baselines.py) | SE (règle *no-contradiction* du code de Kuhn et al.), PE, NE, NL, Degree, P(True). |
 | Correction et métriques | [`correctness.py`](../codes/correctness.py), [`metrics.py`](../codes/metrics.py) | Réponse correcte si ROUGE-L > 0.3. AUROC, AUPR moyennée sur les deux classes positives, IC par bootstrap sur les questions, t-tests appariés. |
 | Orchestration et cache | [`pipeline.py`](../codes/pipeline.py), [`config.py`](../codes/config.py) | Cache reprenable (générations, P(True), NLI, scores) et configs YAML. |
@@ -26,7 +26,7 @@ Ils sont détaillés dans [`codes/README.md`](../codes/README.md#deliberate-diff
 - **Modèles.** Les configs par défaut utilisent les modèles *instruct* du projet. Les modèles *base* du papier sont disponibles via `llama3_8b_base.yaml` et `mistral_7b_base.yaml`.
 - **Idées de P(True).** Ce sont les réponses du *diverse beam*. Le papier dit utiliser les mêmes réponses pour toutes les méthodes, alors que le code original ré-échantillonne 10 réponses.
 - **Coupe à « 000 ».** Le code original tronque les nombres sur SciQ et NQ (« 10,000 km » devient « 10, »). Cette coupe n'est pas reproduite.
-- **Entrée NLI.** On garde le texte `premise [SEP] hypothesis` du code original. Avec transformers ≥ 5, l'encodage en paires de DeBERTa-v1 insère `[SEP] [SEP]`, ce qui change environ 4 % des labels.
+- **Entrée NLI.** On garde le texte `premise [SEP] hypothesis` du code original. Avec transformers $\ge 5$, l'encodage en paires de DeBERTa-v1 insère `[SEP] [SEP]`, ce qui change environ 4 % des labels.
 - **« Group index » de la Figure 2.** `generate()` trie ses sorties par score de faisceau, donc l'indice est en réalité le *rang* de la sortie, et non le groupe.
 
 ## 2. Configuration du proxy CPU
@@ -94,7 +94,7 @@ Coût mesuré sur le CPU (4 cœurs) : environ 70 s par question pour la généra
 ### Lecture
 
 - **SD reste parmi les meilleures méthodes, sans être toujours en tête.** Ici, SD arrive 1re sur SciQ (à égalité avec Deg), 3e sur TriviaQA et 3e sur NQ. Elle bat nettement P(True), NL et PE, comme dans le papier. P(True) est le seul écart significatif, ce qui s'explique par un modèle 0.5B incapable de s'auto-évaluer.
-- **La différence majeure est Degree, qui passe devant SD** (0.750 contre 0.703, écart non significatif, p = 0.21). Dans le papier, SD bat Deg de 2 à 7 points. Deg et SD utilisent les mêmes probabilités NLI. La différence est la pondération de SD par p(y\|x)^{1/L}. Avec un modèle de 0.5B dont 80 à 90 % des réponses sont fausses, la probabilité du modèle est peu informative, et la pondération ajoute du bruit au lieu de l'information. L'étude de la température des poids (section 4.4) le confirme : SD se dégrade quand les poids deviennent plus « plats » mais plus fidèles aux probabilités. Ce résultat est à revérifier sur 8B, où les vraisemblances sont mieux calibrées.
+- **La différence majeure est Degree, qui passe devant SD** (0.750 contre 0.703, écart non significatif, $p = 0.21$). Dans le papier, SD bat Deg de 2 à 7 points. Deg et SD utilisent les mêmes probabilités NLI. La différence est la pondération de SD par $p(y\|x)^{1/L}$. Avec un modèle de 0.5B dont 80 à 90 % des réponses sont fausses, la probabilité du modèle est peu informative, et la pondération ajoute du bruit au lieu de l'information. L'étude de la température des poids (section 4.4) le confirme : SD se dégrade quand les poids deviennent plus « plats » mais plus fidèles aux probabilités. Ce résultat est à revérifier sur 8B, où les vraisemblances sont mieux calibrées.
 - **Les méthodes « par question » (SE, NE, PE) sont désavantagées sur SciQ.** Elles donnent le même score à toutes les réponses d'une question, alors que l'évaluation porte sur chaque réponse unique. Sur SciQ, où 20 % des réponses sont correctes mais réparties dans beaucoup de questions, SE tombe au hasard (0.500). C'est précisément l'argument du papier en faveur d'une confiance *par réponse*.
 - Les AUROC sont plus basses que dans le papier sur TriviaQA et SciQ, ce qui est attendu avec un modèle 16 fois plus petit et seulement 20 à 50 positifs. Sur NQ, SD (0.708) est proche du papier (0.710 / 0.680), mais c'est une coïncidence vu l'IC [0.50, 0.86].
 
@@ -110,7 +110,7 @@ Coût mesuré sur le CPU (4 cœurs) : environ 70 s par question pour la généra
 
 ![Sensibilité au nombre de références](figs/cpu_proxy/sensitivity_references_qwen2.5-0.5b_sciq_diverse_beam.png)
 
-**Même tendance que dans le papier.** SD augmente de façon monotone avec M : elle croît vite jusqu'à M ≈ 3, puis lentement jusqu'à un plateau. SD est déjà la meilleure méthode dès M = 2. SE, au contraire, n'en profite pas.
+**Même tendance que dans le papier.** SD augmente de façon monotone avec M : elle croît vite jusqu'à $M \approx 3$, puis lentement jusqu'à un plateau. SD est déjà la meilleure méthode dès $M = 2$. SE, au contraire, n'en profite pas.
 
 ### 4.2 Rang de la réponse cible (Figure 2 du papier)
 
@@ -142,7 +142,7 @@ Avec 30 questions, chaque rang ne compte que 30 cibles dont 3 à 8 correctes, do
 | SD AUROC | **0.643** | 0.641 | 0.620 | 0.585 | 0.552 |
 | SD AUPR | 0.607 | **0.609** | 0.592 | 0.576 | 0.562 |
 
-Le choix T = 0.1 du papier est confirmé : plus T est bas, mieux c'est. À T = 0.1, softmax(z/T) est presque un argmax, et le poids p(y\|x)^{1/L} vaut environ 1 pour les réponses « gloutonnes » et presque 0 pour les autres. C'est une pondération qui garde surtout la structure, pas la valeur exacte des probabilités. Cela concorde avec la remarque de la section 3 : sur un petit modèle, les probabilités brutes (T = 1) sont peu informatives.
+Le choix T = 0.1 du papier est confirmé : plus T est bas, mieux c'est. À $T = 0.1$, softmax($z/T$) est presque un argmax, et le poids $p(y\|x)^{1/L}$ vaut environ 1 pour les réponses « gloutonnes » et presque 0 pour les autres. C'est une pondération qui garde surtout la structure, pas la valeur exacte des probabilités. Cela concorde avec la remarque de la section 3 : sur un petit modèle, les probabilités brutes ($T = 1$) sont peu informatives.
 
 ### 4.5 Modèle NLI
 
@@ -158,7 +158,7 @@ P(True), NL, NE et PE n'utilisent pas la NLI, donc leurs valeurs ne changent pas
 
 ### 4.6 Méthode d'échantillonnage (diverse beam vs échantillonnage multinomial)
 
-Références tirées par échantillonnage (top-p = 1) au lieu du *diverse beam*, avec le même nombre M = 10 :
+Références tirées par échantillonnage (top-p = 1) au lieu du *diverse beam*, avec le même nombre $M = 10$ :
 
 | Génération | Réponses uniques par question | SD | Deg | NL | SE | NE | PE |
 |---|---|---|---|---|---|---|---|
@@ -168,7 +168,7 @@ Références tirées par échantillonnage (top-p = 1) au lieu du *diverse beam*,
 
 (AUROC. AUPR de SD : 0.607, 0.667 et 0.677.)
 
-SD fonctionne aussi avec l'échantillonnage, et y obtient même de meilleures AUROC. **Mais ces lignes ne sont pas directement comparables**, car chaque méthode de génération produit d'autres réponses cibles, avec un autre taux de réponses correctes. Il n'y a pas de gagnant net : SD et Deg sont à égalité, et à T = 1, NL passe devant. Une hypothèse : à T = 1, les tirages contiennent beaucoup de réponses peu probables et fausses, faciles à repérer pour toutes les méthodes fondées sur la vraisemblance. L'échantillonnage est le régime de la partie 2 (LRM), et ce résultat confirme que l'estimateur de SD s'y transpose.
+SD fonctionne aussi avec l'échantillonnage, et y obtient même de meilleures AUROC. **Mais ces lignes ne sont pas directement comparables**, car chaque méthode de génération produit d'autres réponses cibles, avec un autre taux de réponses correctes. Il n'y a pas de gagnant net : SD et Deg sont à égalité, et à $T = 1$, NL passe devant. Une hypothèse : à $T = 1$, les tirages contiennent beaucoup de réponses peu probables et fausses, faciles à repérer pour toutes les méthodes fondées sur la vraisemblance. L'échantillonnage est le régime de la partie 2 (LRM), et ce résultat confirme que l'estimateur de SD s'y transpose.
 
 ## 5. Bilan
 
@@ -177,7 +177,7 @@ SD fonctionne aussi avec l'échantillonnage, et y obtient même de meilleures AU
    - SD est en moyenne meilleure que les méthodes « par question » (SE, NE, PE) et que P(True) ;
    - SD croît avec le nombre de références ;
    - SD est robuste au seuil de correction ;
-   - une température de poids basse (T = 0.1) est la meilleure.
+   - une température de poids basse ($T = 0.1$) est la meilleure.
 
    Deux observations en plus : SD est la méthode la moins sensible au choix du modèle NLI, et elle fonctionne aussi avec des références échantillonnées, ce qui prépare la partie 2.
 3. **Un constat n'est pas reproduit à cette échelle : SD > Degree.** Notre hypothèse est que les vraisemblances d'un modèle de 0.5B, faux à 80–90 %, sont trop peu informatives pour que la pondération de SD apporte quelque chose. SD ne passe devant Deg que lorsque le modèle NLI est moins bon (section 4.5). C'est le premier point à vérifier sur GPU.
