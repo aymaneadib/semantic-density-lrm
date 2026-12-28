@@ -19,10 +19,17 @@ from __future__ import annotations
 
 import numpy as np
 import torch
-from transformers import AutoModelForSequenceClassification, AutoTokenizer
+from huggingface_hub import hf_hub_download
+from transformers import AutoConfig, AutoModelForSequenceClassification, AutoTokenizer
+
+from config import resolve_path, short_model_name
 
 # Column order of every NLI array of the project.
 CONTRADICTION, NEUTRAL, ENTAILMENT = 0, 1, 2
+
+# Repositories that only have weights in the old (non zip) torch format, which recent
+# versions of torch refuse to load with weights_only=True.
+OLD_FORMAT_MODELS = ("microsoft/deberta-large-mnli", "microsoft/deberta-base-mnli")
 
 # One NLI model in memory at a time.
 _loaded: dict = {}
@@ -44,7 +51,7 @@ class NLIModel:
         self.device = device
         self.batch_size = batch_size
         self.tokenizer = AutoTokenizer.from_pretrained(model_name)
-        self.model = AutoModelForSequenceClassification.from_pretrained(model_name).to(device).eval()
+        self.model = AutoModelForSequenceClassification.from_pretrained(_checkpoint(model_name)).to(device).eval()
         self.columns = _label_columns(self.model.config.id2label)
 
     @torch.no_grad()
@@ -57,6 +64,29 @@ class NLIModel:
             logits = self.model(**batch).logits.float()
             probs.append(torch.softmax(logits, dim=-1)[:, self.columns].cpu().numpy())
         return np.concatenate(probs).astype(np.float32)
+
+
+def _checkpoint(model_name: str) -> str:
+    """Where to load the NLI weights from: the Hub name, or, for OLD_FORMAT_MODELS,
+    a local copy saved once in the current torch format (cache/models/).
+
+    The original file has to be unpickled (weights_only=False), hence the explicit
+    list of trusted repositories.
+    """
+    if model_name not in OLD_FORMAT_MODELS:
+        return model_name
+    folder = resolve_path("cache") / "models" / short_model_name(model_name)
+    weights = folder / "pytorch_model.bin"
+    if not weights.exists():
+        folder.mkdir(parents=True, exist_ok=True)
+        state = torch.load(hf_hub_download(model_name, "pytorch_model.bin"),
+                           map_location="cpu", weights_only=False)
+        state.pop("config", None)  # not a weight
+        AutoConfig.from_pretrained(model_name).save_pretrained(folder)
+        partial = weights.with_suffix(".part")
+        torch.save(state, partial)
+        partial.replace(weights)
+    return str(folder)
 
 
 def encode_pairs(tokenizer, premises: list[str], hypotheses: list[str]):

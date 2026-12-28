@@ -67,6 +67,8 @@ def get_lrm_generations(cfg: dict, dataset: str, overwrite: bool = False) -> lis
     settings_path = path.with_suffix(".settings.json")
     settings = {key: cfg[key] for key in ("model_name", "dtype", "data_seed", "n_references",
                                           "temperature", "top_p", "max_new_tokens")}
+    if cfg["load_in_8bit"]:
+        settings["load_in_8bit"] = True
     questions = load_lrm_dataset(dataset, cfg)
 
     records = []
@@ -84,7 +86,7 @@ def get_lrm_generations(cfg: dict, dataset: str, overwrite: bool = False) -> lis
 
     todo = questions[len(records):]
     if todo:
-        model, tokenizer = load_llm(cfg["model_name"], cfg["dtype"], cfg["device"])
+        model, tokenizer = load_llm(cfg["model_name"], cfg["dtype"], cfg["device"], cfg["load_in_8bit"])
         temperatures = _likelihood_temperatures(cfg)  # T = 1, the SD temperature and the study values
         with open(path, "a", encoding="utf-8") as f:
             for question in tqdm(todo, desc=f"sample {run_name(cfg, dataset)}"):

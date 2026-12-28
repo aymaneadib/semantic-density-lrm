@@ -3,3 +3,4 @@
 # The paper itself used the base model mistralai/Mistral-7B-v0.1: see mistral_7b_base.yaml.
 model_name: mistralai/Mistral-7B-Instruct-v0.3
 short_name: mistral-7b
+load_in_8bit: true   # 16 GB GPU

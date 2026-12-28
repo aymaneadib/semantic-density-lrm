@@ -1,0 +1,6 @@
+# LLM #2: Qwen2.5-7B-Instruct, used instead of Llama-3.1-8B-Instruct (gated model, no access).
+# Same plain few-shot prompt as in the paper (no chat template).
+# The paper does not evaluate this model: there are no published numbers to compare with.
+model_name: Qwen/Qwen2.5-7B-Instruct
+short_name: qwen2.5-7b
+load_in_8bit: true   # 16 GB GPU
