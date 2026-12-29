@@ -1,6 +1,7 @@
 m,model,dataset,method,auroc,aupr,auroc_low,auroc_high,n,accuracy
 1,r1-distill-7b,trivia_qa,sd_answer,0.5081585081585082,0.5551605579321919,,,50,0.22
 1,r1-distill-7b,trivia_qa,sd_output,0.4428904428904429,0.4889285816359508,,,50,0.22
+1,r1-distill-7b,trivia_qa,sd_output_end,0.6503496503496504,0.6217663253592558,,,50,0.22
 1,r1-distill-7b,trivia_qa,sd_answer_fullw,0.5081585081585082,0.5551605579321919,,,50,0.22
 1,r1-distill-7b,trivia_qa,sd_uniform,0.5081585081585082,0.5551605579321919,,,50,0.22
 1,r1-distill-7b,trivia_qa,sd_embedding,0.5069930069930071,0.5088607321856244,,,50,0.22
@@ -13,6 +14,7 @@ m,model,dataset,method,auroc,aupr,auroc_low,auroc_high,n,accuracy
 1,r1-distill-7b,trivia_qa,pe,0.6177156177156177,0.6742751224877588,,,50,0.22
 2,r1-distill-7b,trivia_qa,sd_answer,0.8251748251748252,0.754575500666993,,,50,0.22
 2,r1-distill-7b,trivia_qa,sd_output,0.6783216783216783,0.7102549726764416,,,50,0.22
+2,r1-distill-7b,trivia_qa,sd_output_end,0.7948717948717948,0.7377585864221005,,,50,0.22
 2,r1-distill-7b,trivia_qa,sd_answer_fullw,0.8484848484848484,0.7757160679228253,,,50,0.22
 2,r1-distill-7b,trivia_qa,sd_uniform,0.8578088578088578,0.7805668810075896,,,50,0.22
 2,r1-distill-7b,trivia_qa,sd_embedding,0.7668997668997669,0.6844925358523019,,,50,0.22
@@ -25,6 +27,7 @@ m,model,dataset,method,auroc,aupr,auroc_low,auroc_high,n,accuracy
 2,r1-distill-7b,trivia_qa,pe,0.5874125874125873,0.6572248603571746,,,50,0.22
 3,r1-distill-7b,trivia_qa,sd_answer,0.8205128205128205,0.7635857863658313,,,50,0.22
 3,r1-distill-7b,trivia_qa,sd_output,0.6317016317016316,0.6760070601128066,,,50,0.22
+3,r1-distill-7b,trivia_qa,sd_output_end,0.7342657342657343,0.6749707581863121,,,50,0.22
 3,r1-distill-7b,trivia_qa,sd_answer_fullw,0.8531468531468531,0.8118987094367942,,,50,0.22
 3,r1-distill-7b,trivia_qa,sd_uniform,0.8671328671328671,0.8218421988359577,,,50,0.22
 3,r1-distill-7b,trivia_qa,sd_embedding,0.7226107226107226,0.6854317131674326,,,50,0.22
@@ -37,6 +40,7 @@ m,model,dataset,method,auroc,aupr,auroc_low,auroc_high,n,accuracy
 3,r1-distill-7b,trivia_qa,pe,0.662004662004662,0.6897077117549404,,,50,0.22
 4,r1-distill-7b,trivia_qa,sd_answer,0.8508158508158509,0.7969057347088561,,,50,0.22
 4,r1-distill-7b,trivia_qa,sd_output,0.627039627039627,0.6564817277182127,,,50,0.22
+4,r1-distill-7b,trivia_qa,sd_output_end,0.7086247086247086,0.6633797275509772,,,50,0.22
 4,r1-distill-7b,trivia_qa,sd_answer_fullw,0.8578088578088577,0.8081959518235904,,,50,0.22
 4,r1-distill-7b,trivia_qa,sd_uniform,0.8648018648018647,0.8074015889599935,,,50,0.22
 4,r1-distill-7b,trivia_qa,sd_embedding,0.7657342657342657,0.7163529531844596,,,50,0.22
@@ -49,6 +53,7 @@ m,model,dataset,method,auroc,aupr,auroc_low,auroc_high,n,accuracy
 4,r1-distill-7b,trivia_qa,pe,0.7132867132867133,0.7285879958495023,,,50,0.22
 5,r1-distill-7b,trivia_qa,sd_answer,0.8391608391608392,0.7892540296267092,,,50,0.22
 5,r1-distill-7b,trivia_qa,sd_output,0.6317016317016317,0.6566599204109917,,,50,0.22
+5,r1-distill-7b,trivia_qa,sd_output_end,0.6806526806526807,0.6554763043420715,,,50,0.22
 5,r1-distill-7b,trivia_qa,sd_answer_fullw,0.8484848484848485,0.7955596132398213,,,50,0.22
 5,r1-distill-7b,trivia_qa,sd_uniform,0.8484848484848485,0.7974234283394223,,,50,0.22
 5,r1-distill-7b,trivia_qa,sd_embedding,0.7727272727272727,0.7073329650484591,,,50,0.22
@@ -61,6 +66,7 @@ m,model,dataset,method,auroc,aupr,auroc_low,auroc_high,n,accuracy
 5,r1-distill-7b,trivia_qa,pe,0.745920745920746,0.7474433241706571,,,50,0.22
 6,r1-distill-7b,trivia_qa,sd_answer,0.8554778554778555,0.8004405282600551,,,50,0.22
 6,r1-distill-7b,trivia_qa,sd_output,0.6736596736596737,0.6774658034898516,,,50,0.22
+6,r1-distill-7b,trivia_qa,sd_output_end,0.696969696969697,0.6708453221592559,,,50,0.22
 6,r1-distill-7b,trivia_qa,sd_answer_fullw,0.8671328671328671,0.8057863952242903,,,50,0.22
 6,r1-distill-7b,trivia_qa,sd_uniform,0.8578088578088578,0.7995429560786531,,,50,0.22
 6,r1-distill-7b,trivia_qa,sd_embedding,0.7797202797202798,0.7162617666439804,,,50,0.22
@@ -73,6 +79,7 @@ m,model,dataset,method,auroc,aupr,auroc_low,auroc_high,n,accuracy
 6,r1-distill-7b,trivia_qa,pe,0.7738927738927739,0.7722850129494332,,,50,0.22
 7,r1-distill-7b,trivia_qa,sd_answer,0.8741258741258742,0.8125951365021606,,,50,0.22
 7,r1-distill-7b,trivia_qa,sd_output,0.7016317016317016,0.6893390339677342,,,50,0.22
+7,r1-distill-7b,trivia_qa,sd_output_end,0.7062937062937062,0.666946659337112,,,50,0.22
 7,r1-distill-7b,trivia_qa,sd_answer_fullw,0.8694638694638694,0.8169765082857736,,,50,0.22
 7,r1-distill-7b,trivia_qa,sd_uniform,0.8741258741258742,0.8136961228972648,,,50,0.22
 7,r1-distill-7b,trivia_qa,sd_embedding,0.796037296037296,0.7395858871494996,,,50,0.22
@@ -85,6 +92,7 @@ m,model,dataset,method,auroc,aupr,auroc_low,auroc_high,n,accuracy
 7,r1-distill-7b,trivia_qa,pe,0.773892773892774,0.7466186792140131,,,50,0.22
 8,r1-distill-7b,trivia_qa,sd_answer,0.8624708624708625,0.8074733291084049,,,50,0.22
 8,r1-distill-7b,trivia_qa,sd_output,0.6993006993006993,0.686516103864158,,,50,0.22
+8,r1-distill-7b,trivia_qa,sd_output_end,0.7062937062937062,0.6648787175642925,,,50,0.22
 8,r1-distill-7b,trivia_qa,sd_answer_fullw,0.8741258741258741,0.8251895591433094,,,50,0.22
 8,r1-distill-7b,trivia_qa,sd_uniform,0.8601398601398601,0.8104485164686058,,,50,0.22
 8,r1-distill-7b,trivia_qa,sd_embedding,0.7983682983682984,0.7465237055661698,,,50,0.22
@@ -97,6 +105,7 @@ m,model,dataset,method,auroc,aupr,auroc_low,auroc_high,n,accuracy
 8,r1-distill-7b,trivia_qa,pe,0.7575757575757576,0.741252647597765,,,50,0.22
 9,r1-distill-7b,trivia_qa,sd_answer,0.8694638694638694,0.8042318172447432,,,50,0.22
 9,r1-distill-7b,trivia_qa,sd_output,0.6899766899766899,0.6784973979134878,,,50,0.22
+9,r1-distill-7b,trivia_qa,sd_output_end,0.7435897435897436,0.6895150890592516,,,50,0.22
 9,r1-distill-7b,trivia_qa,sd_answer_fullw,0.8624708624708625,0.7994488408868298,,,50,0.22
 9,r1-distill-7b,trivia_qa,sd_uniform,0.8624708624708625,0.797560262004217,,,50,0.22
 9,r1-distill-7b,trivia_qa,sd_embedding,0.7983682983682984,0.7486001851839097,,,50,0.22
@@ -109,6 +118,7 @@ m,model,dataset,method,auroc,aupr,auroc_low,auroc_high,n,accuracy
 9,r1-distill-7b,trivia_qa,pe,0.7062937062937062,0.7328042365627998,,,50,0.22
 10,r1-distill-7b,trivia_qa,sd_answer,0.8764568764568764,0.7893364557711178,,,50,0.22
 10,r1-distill-7b,trivia_qa,sd_output,0.6923076923076923,0.6844402101051209,,,50,0.22
+10,r1-distill-7b,trivia_qa,sd_output_end,0.752913752913753,0.694593895058015,,,50,0.22
 10,r1-distill-7b,trivia_qa,sd_answer_fullw,0.8694638694638694,0.7829797875518694,,,50,0.22
 10,r1-distill-7b,trivia_qa,sd_uniform,0.8717948717948718,0.7870303235791496,,,50,0.22
 10,r1-distill-7b,trivia_qa,sd_embedding,0.817016317016317,0.7631485875816899,,,50,0.22

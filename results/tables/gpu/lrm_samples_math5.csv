@@ -1,6 +1,7 @@
 m,model,dataset,method,auroc,aupr,auroc_low,auroc_high,n,accuracy
 1,r1-distill-7b,math5,sd_answer,,,,,39,1.0
 1,r1-distill-7b,math5,sd_output,,,,,39,1.0
+1,r1-distill-7b,math5,sd_output_end,,,,,39,1.0
 1,r1-distill-7b,math5,sd_answer_fullw,,,,,39,1.0
 1,r1-distill-7b,math5,sd_uniform,,,,,39,1.0
 1,r1-distill-7b,math5,sd_embedding,,,,,39,1.0
@@ -13,6 +14,7 @@ m,model,dataset,method,auroc,aupr,auroc_low,auroc_high,n,accuracy
 1,r1-distill-7b,math5,pe,,,,,39,1.0
 2,r1-distill-7b,math5,sd_answer,,,,,39,1.0
 2,r1-distill-7b,math5,sd_output,,,,,39,1.0
+2,r1-distill-7b,math5,sd_output_end,,,,,39,1.0
 2,r1-distill-7b,math5,sd_answer_fullw,,,,,39,1.0
 2,r1-distill-7b,math5,sd_uniform,,,,,39,1.0
 2,r1-distill-7b,math5,sd_embedding,,,,,39,1.0
@@ -25,6 +27,7 @@ m,model,dataset,method,auroc,aupr,auroc_low,auroc_high,n,accuracy
 2,r1-distill-7b,math5,pe,,,,,39,1.0
 3,r1-distill-7b,math5,sd_answer,,,,,39,1.0
 3,r1-distill-7b,math5,sd_output,,,,,39,1.0
+3,r1-distill-7b,math5,sd_output_end,,,,,39,1.0
 3,r1-distill-7b,math5,sd_answer_fullw,,,,,39,1.0
 3,r1-distill-7b,math5,sd_uniform,,,,,39,1.0
 3,r1-distill-7b,math5,sd_embedding,,,,,39,1.0
@@ -37,6 +40,7 @@ m,model,dataset,method,auroc,aupr,auroc_low,auroc_high,n,accuracy
 3,r1-distill-7b,math5,pe,,,,,39,1.0
 4,r1-distill-7b,math5,sd_answer,,,,,39,1.0
 4,r1-distill-7b,math5,sd_output,,,,,39,1.0
+4,r1-distill-7b,math5,sd_output_end,,,,,39,1.0
 4,r1-distill-7b,math5,sd_answer_fullw,,,,,39,1.0
 4,r1-distill-7b,math5,sd_uniform,,,,,39,1.0
 4,r1-distill-7b,math5,sd_embedding,,,,,39,1.0
@@ -49,6 +53,7 @@ m,model,dataset,method,auroc,aupr,auroc_low,auroc_high,n,accuracy
 4,r1-distill-7b,math5,pe,,,,,39,1.0
 5,r1-distill-7b,math5,sd_answer,,,,,39,1.0
 5,r1-distill-7b,math5,sd_output,,,,,39,1.0
+5,r1-distill-7b,math5,sd_output_end,,,,,39,1.0
 5,r1-distill-7b,math5,sd_answer_fullw,,,,,39,1.0
 5,r1-distill-7b,math5,sd_uniform,,,,,39,1.0
 5,r1-distill-7b,math5,sd_embedding,,,,,39,1.0
@@ -61,6 +66,7 @@ m,model,dataset,method,auroc,aupr,auroc_low,auroc_high,n,accuracy
 5,r1-distill-7b,math5,pe,,,,,39,1.0
 6,r1-distill-7b,math5,sd_answer,,,,,39,1.0
 6,r1-distill-7b,math5,sd_output,,,,,39,1.0
+6,r1-distill-7b,math5,sd_output_end,,,,,39,1.0
 6,r1-distill-7b,math5,sd_answer_fullw,,,,,39,1.0
 6,r1-distill-7b,math5,sd_uniform,,,,,39,1.0
 6,r1-distill-7b,math5,sd_embedding,,,,,39,1.0
@@ -73,6 +79,7 @@ m,model,dataset,method,auroc,aupr,auroc_low,auroc_high,n,accuracy
 6,r1-distill-7b,math5,pe,,,,,39,1.0
 7,r1-distill-7b,math5,sd_answer,,,,,39,1.0
 7,r1-distill-7b,math5,sd_output,,,,,39,1.0
+7,r1-distill-7b,math5,sd_output_end,,,,,39,1.0
 7,r1-distill-7b,math5,sd_answer_fullw,,,,,39,1.0
 7,r1-distill-7b,math5,sd_uniform,,,,,39,1.0
 7,r1-distill-7b,math5,sd_embedding,,,,,39,1.0
@@ -85,6 +92,7 @@ m,model,dataset,method,auroc,aupr,auroc_low,auroc_high,n,accuracy
 7,r1-distill-7b,math5,pe,,,,,39,1.0
 8,r1-distill-7b,math5,sd_answer,,,,,39,1.0
 8,r1-distill-7b,math5,sd_output,,,,,39,1.0
+8,r1-distill-7b,math5,sd_output_end,,,,,39,1.0
 8,r1-distill-7b,math5,sd_answer_fullw,,,,,39,1.0
 8,r1-distill-7b,math5,sd_uniform,,,,,39,1.0
 8,r1-distill-7b,math5,sd_embedding,,,,,39,1.0
@@ -97,6 +105,7 @@ m,model,dataset,method,auroc,aupr,auroc_low,auroc_high,n,accuracy
 8,r1-distill-7b,math5,pe,,,,,39,1.0
 9,r1-distill-7b,math5,sd_answer,,,,,39,1.0
 9,r1-distill-7b,math5,sd_output,,,,,39,1.0
+9,r1-distill-7b,math5,sd_output_end,,,,,39,1.0
 9,r1-distill-7b,math5,sd_answer_fullw,,,,,39,1.0
 9,r1-distill-7b,math5,sd_uniform,,,,,39,1.0
 9,r1-distill-7b,math5,sd_embedding,,,,,39,1.0
@@ -109,6 +118,7 @@ m,model,dataset,method,auroc,aupr,auroc_low,auroc_high,n,accuracy
 9,r1-distill-7b,math5,pe,,,,,39,1.0
 10,r1-distill-7b,math5,sd_answer,,,,,39,1.0
 10,r1-distill-7b,math5,sd_output,,,,,39,1.0
+10,r1-distill-7b,math5,sd_output_end,,,,,39,1.0
 10,r1-distill-7b,math5,sd_answer_fullw,,,,,39,1.0
 10,r1-distill-7b,math5,sd_uniform,,,,,39,1.0
 10,r1-distill-7b,math5,sd_embedding,,,,,39,1.0

@@ -2,12 +2,16 @@ weight_temperature,model,dataset,method,auroc,aupr,auroc_low,auroc_high,n,accura
 0.1,r1-distill-7b,math5,sd_answer,1.0,1.0,,,40,0.975
 0.1,r1-distill-7b,math5,sd_answer_fullw,1.0,1.0,,,40,0.975
 0.1,r1-distill-7b,math5,sd_output,0.7692307692307693,0.546778232775643,,,40,0.975
+0.1,r1-distill-7b,math5,sd_output_end,0.6153846153846154,0.5253194248566299,,,40,0.975
 0.25,r1-distill-7b,math5,sd_answer,1.0,1.0,,,40,0.975
 0.25,r1-distill-7b,math5,sd_answer_fullw,1.0,1.0,,,40,0.975
 0.25,r1-distill-7b,math5,sd_output,0.7692307692307693,0.546778232775643,,,40,0.975
+0.25,r1-distill-7b,math5,sd_output_end,0.6153846153846154,0.5253194248566299,,,40,0.975
 0.5,r1-distill-7b,math5,sd_answer,1.0,1.0,,,40,0.975
 0.5,r1-distill-7b,math5,sd_answer_fullw,1.0,1.0,,,40,0.975
 0.5,r1-distill-7b,math5,sd_output,0.7692307692307693,0.546778232775643,,,40,0.975
+0.5,r1-distill-7b,math5,sd_output_end,0.6153846153846154,0.5253194248566299,,,40,0.975
 1.0,r1-distill-7b,math5,sd_answer,1.0,1.0,,,40,0.975
 1.0,r1-distill-7b,math5,sd_answer_fullw,1.0,1.0,,,40,0.975
 1.0,r1-distill-7b,math5,sd_output,0.7692307692307693,0.546778232775643,,,40,0.975
+1.0,r1-distill-7b,math5,sd_output_end,0.6153846153846154,0.5253194248566299,,,40,0.975
