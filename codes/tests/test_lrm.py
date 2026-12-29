@@ -5,6 +5,7 @@ from adaptive_sampling import adaptive_density, sd_trajectory, stopping_point
 from answer_density import answer_kernel, answer_semantic_density, sample_weights, vote_share
 from conftest import one_hot_nli, random_nli
 from embedding_density import embedding_kernel, embedding_sq_distances
+from lrm_data import load_lrm_dataset
 from lrm_pipeline import compute_lrm_scores, evaluate_lrm, unique_answers
 from nli import CONTRADICTION, ENTAILMENT
 from reasoning import (answer_key, extract_final_answer, find_boxed, gsm8k_correct, parse_number,
@@ -147,3 +148,14 @@ def test_lrm_scores_and_evaluation():
         assert scores[column].between(0, 1).all()
     table = evaluate_lrm(scores, ["sd_answer", "vote"])
     assert set(table["method"]) == {"sd_answer", "vote"} and table["n"].tolist() == [5, 5]
+
+
+def test_sciq_questions_leave_out_the_few_shot_examples_of_part_1(tmp_path):
+    (tmp_path / "data").mkdir()
+    blocks = [f"question {i}?\nanswer {i}" for i in range(30)]
+    (tmp_path / "data" / "litcab_sciq_test.txt").write_text("\n\n".join(blocks) + "\n", encoding="utf-8")
+    cfg = {"n_few_shot": 10, "dataset_source": "litcab", "cache_dir": str(tmp_path),
+           "data_seed": 10, "n_questions": None}
+    questions = load_lrm_dataset("sciq", cfg)
+    assert sorted(q["id"] for q in questions) == sorted(f"sciq-{i}" for i in range(10, 30))
+    assert load_lrm_dataset("sciq", {**cfg, "n_questions": 5}) == questions[:5]
