@@ -15,6 +15,8 @@ Outputs, in results/tables/ and results/figs/:
     lrm_adaptive_<dataset>.csv    (C) adaptive number of samples
     lrm_bandwidth_<dataset>.csv   (B) bandwidth of the embedding kernel
     lrm_weight_temperature_<dataset>.csv
+    lrm_threshold_<dataset>.csv   correctness threshold (ROUGE-L datasets only)
+    lrm_paired_<targets>.csv      AUROC gap between sd_answer and every other method
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ from config import load_config, resolve_path, set_seed
 from lrm_pipeline import (LRM_METHODS, compute_lrm_scores, evaluate_lrm, get_answer_embeddings,
                           get_lrm_generations, get_lrm_nli)
 from model import unload_llm
+from reasoning import NUMERIC_DATASETS
 from plotting import LRM_COLORS, LRM_PLOT_METHODS, plot_budget_curve, plot_method_bars, plot_metric_vs_param, save_fig
 from run_experiments import parse_overrides
 import lrm_studies
@@ -68,6 +71,10 @@ def main(argv: list[str] | None = None) -> None:
         table = pd.concat([evaluate_lrm(scores[d], LRM_METHODS, targets, cfg["n_bootstrap"], cfg["seed"])
                            for d in datasets], ignore_index=True)
         save(table, f"lrm_main_{targets}")
+        paired = pd.concat([lrm_studies.paired_differences(scores[d], targets=targets, n_boot=cfg["n_bootstrap"],
+                                                           seed=cfg["seed"]).assign(dataset=d)
+                            for d in datasets], ignore_index=True)
+        save(paired, f"lrm_paired_{targets}")
         for metric in ("auroc", "aupr"):
             save_fig(plot_method_bars(table, metric=metric, methods=LRM_PLOT_METHODS, highlight="sd_answer",
                                       colors=LRM_COLORS), f"lrm_main_{targets}_{metric}", cfg["figs_dir"])
@@ -95,6 +102,13 @@ def main(argv: list[str] | None = None) -> None:
                                       log_x=True, methods=LRM_PLOT_METHODS + ["sd_answer_fullw"],
                                       colors={**LRM_COLORS, "sd_answer_fullw": "#ec4647"}),
                  f"lrm_weight_temperature_{d}", cfg["figs_dir"])
+
+        if d not in NUMERIC_DATASETS:
+            threshold = lrm_studies.rouge_thresholds(scores[d])
+            save(threshold, f"lrm_threshold_{d}")
+            save_fig(plot_metric_vs_param(threshold, "threshold", xlabel="ROUGE-L threshold of a correct answer",
+                                          methods=LRM_PLOT_METHODS, colors=LRM_COLORS),
+                     f"lrm_threshold_{d}", cfg["figs_dir"])
 
 
 if __name__ == "__main__":

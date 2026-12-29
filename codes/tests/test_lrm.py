@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 import pytest
 
 from adaptive_sampling import adaptive_density, sd_trajectory, stopping_point
@@ -7,6 +8,7 @@ from conftest import one_hot_nli, random_nli
 from embedding_density import embedding_kernel, embedding_sq_distances
 from lrm_data import load_lrm_dataset
 from lrm_pipeline import compute_lrm_scores, evaluate_lrm, unique_answers
+from lrm_studies import paired_differences, rouge_thresholds
 from nli import CONTRADICTION, ENTAILMENT
 from reasoning import (answer_key, extract_final_answer, find_boxed, gsm8k_correct, parse_number,
                        split_reasoning)
@@ -159,3 +161,14 @@ def test_sciq_questions_leave_out_the_few_shot_examples_of_part_1(tmp_path):
     questions = load_lrm_dataset("sciq", cfg)
     assert sorted(q["id"] for q in questions) == sorted(f"sciq-{i}" for i in range(10, 30))
     assert load_lrm_dataset("sciq", {**cfg, "n_questions": 5}) == questions[:5]
+
+
+def test_threshold_study_and_paired_differences():
+    scores = pd.DataFrame({"question_id": [1, 2, 3, 4], "dataset": "d", "model": "m", "is_first": True,
+                           "correct": [1, 1, 0, 0], "rouge_l": [1.0, 0.4, 0.2, 0.0],
+                           "sd_answer": [0.9, 0.8, 0.2, 0.1],
+                           "vote": [0.1, 0.2, 0.8, 0.9]})
+    table = rouge_thresholds(scores, thresholds=(0.1, 0.5), methods=["sd_answer"])
+    assert list(table["accuracy"]) == [0.75, 0.25]
+    gap = paired_differences(scores, methods=["sd_answer", "vote"], n_boot=50)
+    assert list(gap["method"]) == ["vote"] and gap["difference"][0] == 1.0

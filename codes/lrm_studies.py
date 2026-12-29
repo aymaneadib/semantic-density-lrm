@@ -6,6 +6,8 @@
     adaptive_budget       (C) AUROC against the average number of samples drawn
     embedding_bandwidths  (B) AUROC of the embedding kernel for several bandwidths
     weight_temperatures   AUROC of the SD variants for several weight temperatures
+    rouge_thresholds      AUROC / AUPR for several correctness thresholds (Figure A1)
+    paired_differences    bootstrap interval of the AUROC gap between sd_answer and each method
 """
 
 from __future__ import annotations
@@ -15,9 +17,10 @@ import pandas as pd
 
 from adaptive_sampling import adaptive_density, sd_trajectory
 from answer_density import answer_kernel, sample_weights
+from correctness import correct_labels
 from lrm_pipeline import (LRM_METHODS, _is_correct, compute_lrm_scores, evaluate_lrm,
                           unique_answers, valid_samples)
-from metrics import aupr, auroc
+from metrics import aupr, auroc, bootstrap_ci
 from model import temperature_key
 
 SD_VARIANTS = ["sd_answer", "sd_output", "sd_answer_fullw", "sd_uniform", "sd_embedding"]
@@ -131,6 +134,46 @@ def weight_temperatures(cfg: dict, records: list[dict], nli_answers: dict, nli_o
         scores = compute_lrm_scores(cfg, records, nli_answers, nli_outputs, weight_temperature=t)
         tables.append(evaluate_lrm(scores, methods, targets=targets).assign(weight_temperature=t))
     return _param_first(pd.concat(tables, ignore_index=True), "weight_temperature")
+
+
+def rouge_thresholds(scores: pd.DataFrame, thresholds=(0.1, 0.3, 0.5, 0.7, 0.9, 1.0), targets: str = "unique",
+                     methods=LRM_METHODS) -> pd.DataFrame:
+    """AUROC / AUPR of each method when "correct" means ROUGE-L > threshold
+    (Figure A1 of the paper). Only for the datasets scored with ROUGE-L."""
+    tables = []
+    for t in thresholds:
+        relabeled = scores.assign(correct=correct_labels(scores["rouge_l"], t))
+        tables.append(evaluate_lrm(relabeled, methods, targets=targets).assign(threshold=t))
+    return _param_first(pd.concat(tables, ignore_index=True), "threshold")
+
+
+def paired_differences(scores: pd.DataFrame, reference: str = "sd_answer", methods=LRM_METHODS,
+                       targets: str = "first", n_boot: int = 1000, seed: int = 0) -> pd.DataFrame:
+    """AUROC(reference) - AUROC(method), both computed on the same bootstrap
+    resamples of the questions. An interval that excludes 0 means that the gap is
+    larger than what the choice of questions explains.
+
+    The paper uses a paired t-test over its (model, dataset) runs, which are too
+    few here."""
+    selected = scores if targets == "unique" else scores[scores["is_first"]]
+
+    def gap(confidence, correct):
+        return auroc(confidence[:, 0], correct) - auroc(confidence[:, 1], correct)
+
+    rows = []
+    for method in methods:
+        if method == reference or method not in selected or selected[method].isna().all():
+            continue
+        kept = selected.dropna(subset=[reference, method])
+        confidence = kept[[reference, method]].to_numpy(dtype=float)
+        correct = kept["correct"].to_numpy(dtype=int)
+        low = high = float("nan")
+        if correct.min() != correct.max():
+            low, high = bootstrap_ci(gap, confidence, correct, kept["question_id"].to_numpy(),
+                                     n_boot=n_boot, seed=seed)
+        rows.append({"method": method, "difference": gap(confidence, correct),
+                     "low": low, "high": high, "n": len(kept)})
+    return pd.DataFrame(rows)
 
 
 def _param_first(table: pd.DataFrame, param: str) -> pd.DataFrame:
