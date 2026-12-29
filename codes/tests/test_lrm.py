@@ -48,6 +48,13 @@ def test_answer_keys_and_numeric_correctness():
     assert gsm8k_correct("18.00", "18") and not gsm8k_correct("17", "18") and not gsm8k_correct("", "18")
 
 
+def test_math_expressions_are_not_read_as_their_last_number():
+    assert not gsm8k_correct("\\frac{3}{4}", "4") and not gsm8k_correct("2\\sqrt{3}", "3")
+    assert answer_key("\\frac{3}{4}", "math5") != answer_key("4", "math5")
+    assert answer_key("1{,}200", "math5") == "1200"
+    assert extract_final_answer("</think>So the total is 18.", "math5")[0] == "18"
+
+
 # --------------------------------------------------------------------------- #
 # answer_density.py, embedding_density.py, adaptive_sampling.py
 # --------------------------------------------------------------------------- #

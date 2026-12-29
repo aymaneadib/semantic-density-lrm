@@ -47,7 +47,7 @@ from metrics import evaluation_table
 from model import load_llm, temperature_key
 from nli import ENTAILMENT, load_nli, nli_matrix, symmetrize
 from pipeline import _likelihood_temperatures, _read_jsonl
-from reasoning import (THINK_CLOSE, answer_key, extract_final_answer, gsm8k_correct, reasoning_stats,
+from reasoning import (NUMERIC_DATASETS, THINK_CLOSE, answer_key, extract_final_answer, gsm8k_correct, reasoning_stats,
                        split_reasoning)
 from semantic_density import kernel_matrix, log_weights, semantic_density
 
@@ -304,7 +304,7 @@ def compute_lrm_scores(cfg: dict, records: list[dict], nli_answers: dict[str, np
 
 
 def _is_correct(answer: str, record: dict, cfg: dict) -> int:
-    if record["dataset"] == "gsm8k":
+    if record["dataset"] in NUMERIC_DATASETS:
         return int(gsm8k_correct(answer, record["answers"][0]))
     return int(correct_labels([rouge_l(answer, record["answers"])], cfg["rouge_threshold"])[0])
 
