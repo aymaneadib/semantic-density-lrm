@@ -139,7 +139,8 @@ def test_lrm_scores_and_evaluation():
     nli = {r["id"]: random_nli(len(unique_answers(r)[0]), rng) for r in records}
     nli_outputs = {r["id"]: random_nli(3, rng) for r in records}
     embeddings = {r["id"]: np.eye(len(unique_answers(r)[0])) for r in records}
-    scores = compute_lrm_scores(CFG, records, nli, nli_outputs, embeddings)
+    scores = compute_lrm_scores(CFG, records, nli, nli_outputs, embeddings, nli_outputs_end=nli_outputs)
+    np.testing.assert_allclose(scores["sd_output_end"], scores["sd_output"])  # same NLI, same score
 
     assert len(scores) == 2 + 3
     assert scores["correct"].tolist() == [1, 0, 0, 1, 0]

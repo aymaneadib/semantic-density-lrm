@@ -7,7 +7,7 @@
     embedding_bandwidths  (B) AUROC of the embedding kernel for several bandwidths
     weight_temperatures   AUROC of the SD variants for several weight temperatures
     rouge_thresholds      AUROC / AUPR for several correctness thresholds (Figure A1)
-    paired_differences    bootstrap interval of the AUROC gap between sd_answer and each method
+    paired_differences    bootstrap interval of the AUROC gap between a reference method and others
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from lrm_pipeline import (LRM_METHODS, _is_correct, compute_lrm_scores, evaluate
 from metrics import aupr, auroc, bootstrap_ci
 from model import temperature_key
 
-SD_VARIANTS = ["sd_answer", "sd_output", "sd_answer_fullw", "sd_uniform", "sd_embedding"]
+SD_VARIANTS = ["sd_answer", "sd_output", "sd_output_end", "sd_answer_fullw", "sd_uniform", "sd_embedding"]
 
 
 def generation_stats(records: list[dict], cfg: dict) -> pd.DataFrame:
@@ -76,12 +76,14 @@ def weight_spread(records: list[dict], temperature: float = 0.1) -> pd.DataFrame
 
 def number_of_samples(cfg: dict, records: list[dict], nli_answers: dict, m_values,
                       nli_outputs: dict | None = None, embeddings: dict | None = None,
-                      targets: str = "first", methods=LRM_METHODS) -> pd.DataFrame:
+                      targets: str = "first", methods=LRM_METHODS,
+                      nli_outputs_end: dict | None = None) -> pd.DataFrame:
     """AUROC / AUPR when only the first m valid samples are references (the
     targets keep the same answers, so only the confidence estimate changes)."""
     tables = []
     for m in m_values:
-        scores = compute_lrm_scores(cfg, records, nli_answers, nli_outputs, embeddings, n_references=m)
+        scores = compute_lrm_scores(cfg, records, nli_answers, nli_outputs, embeddings, nli_outputs_end,
+                                    n_references=m)
         tables.append(evaluate_lrm(scores, methods, targets=targets).assign(m=m))
     return _param_first(pd.concat(tables, ignore_index=True), "m")
 
@@ -126,12 +128,14 @@ def embedding_bandwidths(cfg: dict, records: list[dict], nli_answers: dict, embe
 
 
 def weight_temperatures(cfg: dict, records: list[dict], nli_answers: dict, nli_outputs: dict | None,
-                        temperatures, targets: str = "unique") -> pd.DataFrame:
+                        temperatures, targets: str = "unique",
+                        nli_outputs_end: dict | None = None) -> pd.DataFrame:
     """AUROC / AUPR of the weighted SD variants for each stored weight temperature."""
-    methods = ["sd_answer", "sd_answer_fullw", "sd_output"]
+    methods = ["sd_answer", "sd_answer_fullw", "sd_output", "sd_output_end"]
     tables = []
     for t in temperatures:
-        scores = compute_lrm_scores(cfg, records, nli_answers, nli_outputs, weight_temperature=t)
+        scores = compute_lrm_scores(cfg, records, nli_answers, nli_outputs, nli_outputs_end=nli_outputs_end,
+                                    weight_temperature=t)
         tables.append(evaluate_lrm(scores, methods, targets=targets).assign(weight_temperature=t))
     return _param_first(pd.concat(tables, ignore_index=True), "weight_temperature")
 
@@ -171,7 +175,7 @@ def paired_differences(scores: pd.DataFrame, reference: str = "sd_answer", metho
         if correct.min() != correct.max():
             low, high = bootstrap_ci(gap, confidence, correct, kept["question_id"].to_numpy(),
                                      n_boot=n_boot, seed=seed)
-        rows.append({"method": method, "difference": gap(confidence, correct),
+        rows.append({"reference": reference, "method": method, "difference": gap(confidence, correct),
                      "low": low, "high": high, "n": len(kept)})
     return pd.DataFrame(rows)
 

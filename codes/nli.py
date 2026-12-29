@@ -104,6 +104,7 @@ def encode_pairs(tokenizer, premises: list[str], hypotheses: list[str]):
 
     Long texts (whole outputs of a reasoning model) are cut to their beginning, each
     one to half of the input: cutting the joined text would drop the hypothesis.
+    To compare their ends instead, cut them beforehand (nli_matrix, keep="end").
     """
     if tokenizer.sep_token == "[SEP]":
         half = MAX_LENGTH // 2 - 2  # room for the special tokens
@@ -120,14 +121,34 @@ def _clip(tokenizer, text: str, n_tokens: int) -> str:
     return text if len(ids) <= n_tokens else tokenizer.decode(ids[:n_tokens])
 
 
-def nli_matrix(nli: NLIModel, question: str, responses: list[str]) -> np.ndarray:
+def _question_and_end(tokenizer, question: str, response: str, n_tokens: int = MAX_LENGTH // 2 - 2) -> str:
+    """"question response", cutting the beginning of the response if the whole does
+    not fit in n_tokens tokens: the question is kept, and so is the final answer."""
+    ids = tokenizer(response, add_special_tokens=False).input_ids
+    text, n_kept = f"{question} {response}", len(ids)
+    # Decoding and tokenizing again may add a token, hence the loop.
+    while n_kept > 0 and (excess := len(tokenizer(text, add_special_tokens=False).input_ids) - n_tokens) > 0:
+        n_kept = max(n_kept - excess, 0)
+        text = f"{question} {tokenizer.decode(ids[len(ids) - n_kept:])}"
+    return text
+
+
+def nli_matrix(nli: NLIModel, question: str, responses: list[str], keep: str = "start") -> np.ndarray:
     """(M, M, 3) array whose entry [i, j] is the prediction for premise = response i,
     hypothesis = response j.
 
     Every ordered pair is computed, including i == j: Algorithm 1 runs the NLI model
     on each (target, reference) pair, and the target is one of the references.
+
+    keep: which part of a response too long for the model is read, its "start"
+    (encode_pairs) or its "end".
     """
-    texts = [f"{question} {response}" for response in responses]
+    if keep == "end":
+        texts = [_question_and_end(nli.tokenizer, question, response) for response in responses]
+    elif keep == "start":
+        texts = [f"{question} {response}" for response in responses]
+    else:
+        raise ValueError(f"Unknown part to keep {keep!r}")
     m = len(texts)
     premises = [texts[i] for i in range(m) for _ in range(m)]
     hypotheses = [texts[j] for _ in range(m) for j in range(m)]

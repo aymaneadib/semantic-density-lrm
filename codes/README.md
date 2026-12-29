@@ -167,6 +167,7 @@ over the outputs; it gives exactly the values of a re-scoring pass (checked).
 | Column | Semantic space / references | Weights |
 |---|---|---|
 | `sd_output` | the paper as is: NLI on question + whole output (truncated to 512 tokens) | p(y\|x)^(1/L), whole output |
+| `sd_output_end` | as `sd_output`, but the NLI model reads the question and the **end** of long outputs: control of the truncation | as `sd_output` |
 | `sd_answer` (A, ours) | NLI on question + final answer; the N samples, duplicates kept | p(a\|r,x)^(1/L_a), answer tokens only |
 | `sd_answer_fullw` | same as (A) | $p(y|x)^{1/L}$ of the paper |
 | `sd_uniform` | same as (A) | 1 (Monte-Carlo estimate) |

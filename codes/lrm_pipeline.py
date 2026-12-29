@@ -3,7 +3,8 @@
     get_lrm_generations  LRM: N sampled outputs per question, split into trace and
                          final answer, with their log-likelihoods  -> <run>__lrm_generations.jsonl
     get_lrm_nli          NLI between the unique final answers ("answers") or
-                         between the whole outputs ("outputs")    -> <run>__nli-<level>-<model>.pkl
+                         between the whole outputs, read from their start ("outputs")
+                         or their end ("outputs_end")             -> <run>__nli-<level>-<model>.pkl
     get_answer_embeddings  sentence embeddings of the unique answers -> <run>__embeddings-<model>.pkl
     compute_lrm_scores   every confidence score, one row per unique answer
     evaluate_lrm         AUROC / AUPR (metrics.evaluation_table)
@@ -51,8 +52,9 @@ from reasoning import (NUMERIC_DATASETS, THINK_CLOSE, answer_key, extract_final_
                        split_reasoning)
 from semantic_density import kernel_matrix, log_weights, semantic_density
 
-# Our proposal first, then the paper applied as is, the other SD variants, the baselines.
-LRM_METHODS = ["sd_answer", "sd_output", "sd_answer_fullw", "sd_uniform", "sd_embedding",
+# Our proposal first, then the paper applied as is (and the same reading the end of the
+# outputs), the other SD variants, the baselines.
+LRM_METHODS = ["sd_answer", "sd_output", "sd_output_end", "sd_answer_fullw", "sd_uniform", "sd_embedding",
                "vote", "se", "deg", "nl_answer", "nl", "ne", "pe"]
 PROMPT_WISE = ["se", "pe", "ne"]
 
@@ -153,8 +155,9 @@ def get_lrm_nli(cfg: dict, dataset: str, records: list[dict], level: str = "answ
                 nli_model: str | None = None, overwrite: bool = False) -> dict[str, np.ndarray]:
     """NLI probabilities {question id: (M, M, 3)} between, per question,
     level="answers": the unique final answers (x + a_i, x + a_j)       -> our proposal;
-    level="outputs": the whole valid outputs, trace included (x + y_i)  -> the paper as is.
-    Outputs longer than the NLI model's limit are truncated by its tokenizer."""
+    level="outputs": the whole valid outputs, trace included (x + y_i)  -> the paper as is;
+    level="outputs_end": the same, keeping the end of the outputs that are too long.
+    Outputs longer than the NLI model's limit are cut (nli.nli_matrix)."""
     nli_model = nli_model or cfg["nli_model"]
     path = cache_path(cfg, dataset, f"nli-{level}-{short_model_name(nli_model)}", "pkl")
     cache = {}
@@ -165,7 +168,7 @@ def get_lrm_nli(cfg: dict, dataset: str, records: list[dict], level: str = "answ
     def texts_of(record):
         if level == "answers":
             return unique_answers(record)[0]
-        if level == "outputs":
+        if level in ("outputs", "outputs_end"):
             return [s["text"] for s in valid_samples(record)]
         raise ValueError(f"Unknown NLI level {level!r}")
 
@@ -174,9 +177,11 @@ def get_lrm_nli(cfg: dict, dataset: str, records: list[dict], level: str = "answ
         device = "cuda" if cfg["device"] == "auto" else cfg["device"]
         batch = cfg["nli_batch_size"] if level == "answers" else cfg["nli_batch_size_outputs"]
         nli = load_nli(nli_model, device, batch)
+        keep = "end" if level == "outputs_end" else "start"
         for k, record in enumerate(tqdm(todo, desc=f"NLI {level} {short_model_name(nli_model)}")):
-            cache[record["id"]] = {"texts": texts_of(record), "probs": nli_matrix(nli, record["question"], texts_of(record))}
-            if level == "outputs" and (k + 1) % 10 == 0:  # slow step: save as it goes
+            texts = texts_of(record)
+            cache[record["id"]] = {"texts": texts, "probs": nli_matrix(nli, record["question"], texts, keep)}
+            if level != "answers" and (k + 1) % 10 == 0:  # slow step: save as it goes
                 _save_pickle(path, cache)
         _save_pickle(path, cache)
     return {r["id"]: cache[r["id"]]["probs"] for r in records if texts_of(r)}
@@ -213,7 +218,8 @@ def _save_pickle(path, value) -> None:
 def score_lrm_question(record: dict, nli_answers: np.ndarray, cfg: dict,
                        nli_outputs: np.ndarray | None = None, embeddings: np.ndarray | None = None,
                        n_references: int | None = None, weight_temperature: float | None = None,
-                       bandwidth: float | None = None) -> dict[str, np.ndarray]:
+                       bandwidth: float | None = None,
+                       nli_outputs_end: np.ndarray | None = None) -> dict[str, np.ndarray]:
     """Confidence of every unique answer of one question, for each method.
 
     n_references: only the first n valid samples are references (default: all).
@@ -239,12 +245,13 @@ def score_lrm_question(record: dict, nli_answers: np.ndarray, cfg: dict,
         "nl_answer": np.array([samples[i]["answer_logprob"]["1"] / samples[i]["answer_n_tokens"] for i in first_sample]),
         "nl": np.array([samples[i]["logprob"]["1"] / samples[i]["n_tokens"] for i in first_sample]),
     }
-    if nli_outputs is not None:
-        # The paper as is: references = the whole outputs (all distinct), weights
-        # p(y|x)^{1/L} over the whole output; an answer gets the SD of its first output.
-        log_w = log_weights([s["logprob"][key] for s in samples], [s["n_tokens"] for s in samples])
-        sd_outputs = semantic_density(nli_outputs, log_w, references=refs)
-        scores["sd_output"] = sd_outputs[first_sample]
+    # The paper as is: references = the whole outputs (all distinct), weights
+    # p(y|x)^{1/L} over the whole output; an answer gets the SD of its first output.
+    # The two methods differ only in the part of the outputs that the NLI model read.
+    for method, nli_whole in (("sd_output", nli_outputs), ("sd_output_end", nli_outputs_end)):
+        if nli_whole is not None:
+            log_w = log_weights([s["logprob"][key] for s in samples], [s["n_tokens"] for s in samples])
+            scores[method] = semantic_density(nli_whole, log_w, references=refs)[first_sample]
     if embeddings is not None:
         scores["sd_embedding"] = sd_answer_level(
             "answer", embedding_kernel(embeddings, cfg["embedding_bandwidth"] if bandwidth is None else bandwidth))
@@ -275,7 +282,8 @@ def _first_sample_of_answer(of_sample: np.ndarray, n_answers: int) -> list[int]:
 
 def compute_lrm_scores(cfg: dict, records: list[dict], nli_answers: dict[str, np.ndarray],
                        nli_outputs: dict[str, np.ndarray] | None = None,
-                       embeddings: dict[str, np.ndarray] | None = None, **options) -> pd.DataFrame:
+                       embeddings: dict[str, np.ndarray] | None = None,
+                       nli_outputs_end: dict[str, np.ndarray] | None = None, **options) -> pd.DataFrame:
     """Scores table (module docstring). options: passed to score_lrm_question."""
     rows = []
     for record in records:
@@ -285,7 +293,8 @@ def compute_lrm_scores(cfg: dict, records: list[dict], nli_answers: dict[str, np
         scores = score_lrm_question(
             record, nli_answers[record["id"]], cfg,
             nli_outputs=None if nli_outputs is None else nli_outputs[record["id"]],
-            embeddings=None if embeddings is None else embeddings[record["id"]], **options)
+            embeddings=None if embeddings is None else embeddings[record["id"]],
+            nli_outputs_end=None if nli_outputs_end is None else nli_outputs_end[record["id"]], **options)
         votes = np.bincount(of_sample, minlength=len(texts))
         for u, answer in enumerate(texts):
             rows.append({

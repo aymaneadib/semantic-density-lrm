@@ -5,8 +5,9 @@
                                   --datasets gsm8k --set n_questions=20
 
 Steps (all cached in cache/): sampling of N outputs per question with the LRM,
-NLI between the final answers, NLI between the whole outputs (the paper as is;
-skip it with --no-output-nli, it is the slowest step), sentence embeddings.
+NLI between the final answers, NLI between the whole outputs, read from their
+start (the paper as is) and from their end (skip both with --no-output-nli, the
+slowest steps), sentence embeddings.
 Outputs, in results/tables/ and results/figs/:
     lrm_generation_stats.csv      lengths, truncations, accuracy
     lrm_weight_spread.csv         spread of the weights inside a question
@@ -16,7 +17,8 @@ Outputs, in results/tables/ and results/figs/:
     lrm_bandwidth_<dataset>.csv   (B) bandwidth of the embedding kernel
     lrm_weight_temperature_<dataset>.csv
     lrm_threshold_<dataset>.csv   correctness threshold (ROUGE-L datasets only)
-    lrm_paired_<targets>.csv      AUROC gap between sd_answer and every other method
+    lrm_paired_<targets>.csv      AUROC gap between sd_answer and every other method,
+                                  and between sd_output_end and sd_output
 """
 
 from __future__ import annotations
@@ -53,6 +55,7 @@ def main(argv: list[str] | None = None) -> None:
     unload_llm()
     nli_answers = {d: get_lrm_nli(cfg, d, records[d], "answers") for d in datasets}
     nli_outputs = {d: None if args.no_output_nli else get_lrm_nli(cfg, d, records[d], "outputs") for d in datasets}
+    nli_ends = {d: None if args.no_output_nli else get_lrm_nli(cfg, d, records[d], "outputs_end") for d in datasets}
     embeddings = {d: get_answer_embeddings(cfg, d, records[d]) for d in datasets}
 
     def save(table: pd.DataFrame, name: str) -> None:
@@ -64,16 +67,19 @@ def main(argv: list[str] | None = None) -> None:
     spread = lrm_studies.weight_spread(all_records, cfg["weight_temperature"])
     save(spread.groupby("dataset").mean(numeric_only=True).reset_index(), "lrm_weight_spread")
 
-    scores = {d: compute_lrm_scores(cfg, records[d], nli_answers[d], nli_outputs[d], embeddings[d]) for d in datasets}
+    scores = {d: compute_lrm_scores(cfg, records[d], nli_answers[d], nli_outputs[d], embeddings[d], nli_ends[d])
+              for d in datasets}
     for d in datasets:
         scores[d].to_csv(resolve_path(cfg["cache_dir"]) / f"{cfg['short_name']}_{d}__lrm_scores.csv", index=False)
     for targets in ("unique", "first"):
         table = pd.concat([evaluate_lrm(scores[d], LRM_METHODS, targets, cfg["n_bootstrap"], cfg["seed"])
                            for d in datasets], ignore_index=True)
         save(table, f"lrm_main_{targets}")
+        # Every method against ours, then the two ways of cutting the whole outputs.
+        comparisons = [{}] if args.no_output_nli else [{}, {"reference": "sd_output_end", "methods": ["sd_output"]}]
         paired = pd.concat([lrm_studies.paired_differences(scores[d], targets=targets, n_boot=cfg["n_bootstrap"],
-                                                           seed=cfg["seed"]).assign(dataset=d)
-                            for d in datasets], ignore_index=True)
+                                                           seed=cfg["seed"], **comparison).assign(dataset=d)
+                            for comparison in comparisons for d in datasets], ignore_index=True)
         save(paired, f"lrm_paired_{targets}")
         for metric in ("auroc", "aupr"):
             save_fig(plot_method_bars(table, metric=metric, methods=LRM_PLOT_METHODS, highlight="sd_answer",
@@ -81,7 +87,8 @@ def main(argv: list[str] | None = None) -> None:
 
     for d in datasets:
         fixed = lrm_studies.number_of_samples(cfg, records[d], nli_answers[d], range(1, cfg["n_references"] + 1),
-                                              nli_outputs[d], embeddings[d], targets="first")
+                                              nli_outputs[d], embeddings[d], targets="first",
+                                              nli_outputs_end=nli_ends[d])
         save(fixed, f"lrm_samples_{d}")
         save_fig(plot_metric_vs_param(fixed, "m", xlabel="number of sampled responses used as references",
                                       methods=LRM_PLOT_METHODS, colors=LRM_COLORS), f"lrm_samples_{d}", cfg["figs_dir"])
@@ -96,11 +103,11 @@ def main(argv: list[str] | None = None) -> None:
         save(bandwidth, f"lrm_bandwidth_{d}")
 
         temperature = lrm_studies.weight_temperatures(cfg, records[d], nli_answers[d], nli_outputs[d],
-                                                      cfg["likelihood_temperatures"])
+                                                      cfg["likelihood_temperatures"], nli_outputs_end=nli_ends[d])
         save(temperature, f"lrm_weight_temperature_{d}")
         save_fig(plot_metric_vs_param(temperature, "weight_temperature", xlabel="temperature of the weights",
                                       log_x=True, methods=LRM_PLOT_METHODS + ["sd_answer_fullw"],
-                                      colors={**LRM_COLORS, "sd_answer_fullw": "#ec4647"}),
+                                      colors={**LRM_COLORS, "sd_answer_fullw": LRM_COLORS["sd_uniform"]}),
                  f"lrm_weight_temperature_{d}", cfg["figs_dir"])
 
         if d not in NUMERIC_DATASETS:

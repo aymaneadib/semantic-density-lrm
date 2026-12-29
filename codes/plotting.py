@@ -26,9 +26,11 @@ METRIC_LABELS = {"auroc": "AUROC", "aupr": "AUPR"}
 
 # Part 2 (reasoning model): at most 8 methods per figure, so that each one gets its
 # own slot; the other methods are only in the tables.
-LRM_PLOT_METHODS = ["sd_answer", "sd_output", "sd_uniform", "sd_embedding", "vote", "se", "deg", "nl_answer"]
-LRM_COLORS = dict(zip(LRM_PLOT_METHODS, PALETTE))  # a separate map: Part 1 colors never change
-METHOD_LABELS.update({"sd_answer": "SD answer (ours)", "sd_output": "SD as is", "sd_uniform": "SD uniform w",
+LRM_PLOT_METHODS = ["sd_answer", "sd_output", "sd_output_end", "sd_uniform", "sd_embedding", "vote", "se", "deg"]
+# A separate map: Part 1 colors never change.
+LRM_COLORS = dict(zip(LRM_PLOT_METHODS, [PALETTE[i] for i in (0, 1, 7, 2, 3, 4, 5, 6)]))
+METHOD_LABELS.update({"sd_answer": "SD answer (ours)", "sd_output": "SD as is", "sd_output_end": "SD as is, output end",
+                      "sd_uniform": "SD uniform w",
                       "sd_embedding": "SD embedding", "vote": "Vote", "nl_answer": "NL answer",
                       "sd_answer_fullw": "SD answer, full w"})
 

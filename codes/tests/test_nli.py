@@ -65,3 +65,18 @@ def test_nli_matrix_covers_every_ordered_pair():
     # entry [i, j]: premise = question + response i, hypothesis = question + response j
     np.testing.assert_array_equal(probs[..., 0], [[4, 4], [6, 6]])
     np.testing.assert_array_equal(probs[..., 1], [[4, 6], [4, 6]])
+
+
+def test_long_outputs_can_be_read_from_their_end():
+    class Recorder:
+        tokenizer = RecordingTokenizer("[SEP]")
+
+        def predict(self, premises, hypotheses):
+            self.premises = premises
+            return np.zeros((len(premises), 3))
+
+    nli = Recorder()
+    nli_matrix(nli, "Q?", ["w " * 1000 + "Paris", "Lyon"], keep="end")
+    long_text, short_text = nli.premises[0], nli.premises[-1]
+    assert long_text.split()[0] == "Q?" and long_text.split()[-1] == "Paris"  # question and answer kept
+    assert len(long_text.split()) == 254 and short_text == "Q? Lyon"
