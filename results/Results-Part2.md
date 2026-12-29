@@ -1,13 +1,13 @@
 # Partie 2 : *Semantic Density* pour les modèles de raisonnement (LRM)
 
-> **À lire d'abord.** Les trois méthodes proposées sont implémentées et testées dans [`codes/`](../codes/), avec leur justification. Sans GPU, nous n'avons lancé qu'un **pilote CPU** (DeepSeek-R1-Distill-Qwen-1.5B, 8 questions GSM8K × 8 réponses, environ 5 h). Ce pilote vérifie la chaîne de bout en bout mais **ne donne aucune métrique** (section 5). Les résultats demandent le run GPU décrit en [section 6](#6-lancer-le-run-complet-gpu).
+> **À lire d'abord.** Les trois méthodes proposées sont implémentées, testées dans [`codes/`](../codes/) et évaluées sur DeepSeek-R1-Distill-Qwen-7B (8-bit, un GPU T4 de 16 Go). Faute de temps de calcul, chaque jeu de données ne compte que **50 questions** : les intervalles de confiance sont larges et beaucoup d'écarts entre méthodes ne sont pas concluants. En résumé : SD calculée sur la réponse finale fait mieux que SD appliquée à la sortie entière sur TriviaQA et SciQ, la pondération par la vraisemblance n'apporte rien de mesurable, et face au vote majoritaire le résultat dépend du jeu de données.
 
 ## 1. Le problème : pourquoi SD ne s'applique pas telle quelle à un LRM
 
 Une sortie de LRM (DeepSeek-R1 et ses distillations) est un couple *(r, a)* : une trace de raisonnement `<think> … </think>` de plusieurs centaines à milliers de tokens, puis une réponse finale *a* de quelques tokens. C'est la confiance dans *a* qui nous intéresse. Appliquer le papier tel quel pose trois problèmes.
 
-1. **NLI tronquée.** SD compare les sorties deux à deux avec DeBERTa-MNLI, qui lit au plus 512 tokens. Avec l'entrée `question + sortie`, le modèle ne voit que le début du raisonnement, donc jamais la réponse finale. Deux traces qui arrivent à des réponses différentes paraissent « équivalentes » si elles commencent de la même façon.
-2. **Poids écrasés.** Le poids de SD est $p(y|x)^{1/L}$, une moyenne géométrique des probabilités de tokens. Avec L ≈ 10³, presque tous ces tokens appartiennent à la trace. Le poids mesure alors la fluidité du raisonnement, pas la probabilité de la réponse, et il ne varie presque pas d'une réponse à l'autre. Le pilote le confirme : entre la réponse au poids le plus faible et celle au poids le plus fort, le rapport vaut 0.84 en moyenne (section 5).
+1. **NLI tronquée.** SD compare les sorties deux à deux avec DeBERTa-MNLI, qui lit au plus 512 tokens, soit environ 250 par texte comparé. Avec l'entrée `question + sortie`, le modèle voit le début du raisonnement et le plus souvent pas la réponse finale. Deux traces qui arrivent à des réponses différentes paraissent « équivalentes » si elles commencent de la même façon. Dans notre run, 75 % des sorties sur SciQ, 82 % sur TriviaQA et toutes celles sur MATH dépassent 230 tokens.
+2. **Poids écrasés.** Le poids de SD est $p(y|x)^{1/L}$, une moyenne géométrique des probabilités de tokens. Presque tous ces tokens appartiennent à la trace. Le poids mesure alors la fluidité du raisonnement, pas la probabilité de la réponse. Sur les sorties entières, le rapport entre le poids le plus faible et le plus fort d'une question vaut en moyenne 0.59 à 0.60 sur TriviaQA et SciQ, et 0.83 sur MATH, où les traces sont les plus longues.
 3. **Coût.** Le *diverse beam search* à 10 faisceaux du papier est impossible avec des traces de milliers de tokens. On passe donc à l'échantillonnage (T = 0.6, top-p = 0.95, la recommandation de DeepSeek). Chaque échantillon coûte cher, et le nombre de références M devient le principal poste de coût.
 
 ## 2. Méthodes proposées
@@ -53,8 +53,12 @@ Les questions faciles, où tous les tirages donnent la même réponse, s'arrête
 | `se` | entropie sémantique discrète sur les clusters NLI (Farquhar et al., 2024) | |
 | `deg`, `nl_answer`, `nl`, `ne`, `pe` | comme en partie 1, sur les réponses ou les sorties | |
 
+P(True) n'est pas évalué sur le LRM (prompts de plusieurs milliers de tokens).
+
 Les études produites par [`run_extension.py`](../codes/run_extension.py) :
 - tableau principal, en deux variantes : toutes les réponses uniques, ou seulement la première réponse ;
+- écart d'AUROC entre `sd_answer` et chaque méthode, avec bootstrap apparié ;
+- seuil ROUGE-L de correction (Figure A1 du papier) ;
 - AUROC selon le nombre d'échantillons M ;
 - budget adaptatif (C) ;
 - largeur de bande h de (B) ;
@@ -66,76 +70,188 @@ Les études produites par [`run_extension.py`](../codes/run_extension.py) :
 
 | Fichier | Rôle |
 |---|---|
-| [`reasoning.py`](../codes/reasoning.py) | Découpe à `</think>`, extraction du dernier `\boxed{}` (accolades équilibrées) avec repli sur le dernier nombre ou la première ligne, normalisation des réponses, correction GSM8K. |
-| [`lrm_data.py`](../codes/lrm_data.py) | GSM8K (test) et TriviaQA, prompt de chat *zero-shot* « … put your final answer within \boxed{} ». |
+| [`reasoning.py`](../codes/reasoning.py) | Découpe à `</think>`, extraction du dernier `\boxed{}` (accolades équilibrées) avec repli sur le dernier nombre ou la première ligne, normalisation des réponses, correction numérique (GSM8K, MATH). |
+| [`lrm_data.py`](../codes/lrm_data.py) | GSM8K, MATH niveau 5, TriviaQA et SciQ, prompt de chat *zero-shot* « … put your final answer within \boxed{} ». |
 | [`lrm_model.py`](../codes/lrm_model.py) | Échantillonnage avec enregistrement des log-probabilités de chaque token **pendant** la génération (un `LogitsProcessor` lit les logits bruts avant température et top-p), à plusieurs températures. Pas de second passage sur des sorties de milliers de tokens. Les valeurs sont identiques à un re-scoring (vérifié). |
 | [`answer_density.py`](../codes/answer_density.py), [`embedding_density.py`](../codes/embedding_density.py), [`adaptive_sampling.py`](../codes/adaptive_sampling.py) | Méthodes (A), (B) et (C), avec leur justification en docstring. |
 | [`lrm_pipeline.py`](../codes/lrm_pipeline.py) | Générations, NLI (réponses et sorties), embeddings, scores, évaluation. Tout est en cache et reprenable. |
-| [`lrm_studies.py`](../codes/lrm_studies.py), [`run_extension.py`](../codes/run_extension.py) | Études et script principal (tables dans `results/tables/`, figures dans `results/figs/`). |
-| [`03_extension_lrm.ipynb`](03_extension_lrm.ipynb) | Notebook qui lit le même cache. |
+| [`lrm_studies.py`](../codes/lrm_studies.py), [`run_extension.py`](../codes/run_extension.py) | Études et script principal. |
+| [`03_extension_lrm.ipynb`](03_extension_lrm.ipynb) | Notebook qui charge les résultats, ou lance le script s'ils manquent. |
 
-11 tests unitaires sont dédiés à la partie 2 dans [`codes/tests/test_lrm.py`](../codes/tests/test_lrm.py) (45 au total, tous passent). Avant le pilote, toute la chaîne (tables, figures, notebook) a aussi été vérifiée sur un cache synthétique.
+Les tests de la partie 2 sont dans [`codes/tests/test_lrm.py`](../codes/tests/test_lrm.py) (50 tests au total, tous passent).
 
-## 5. Pilote CPU : ce qu'il montre
+## 5. Résultats
 
-Config : [`configs/extension/r1_distill_qwen1.5b_cpu.yaml`](../configs/extension/r1_distill_qwen1.5b_cpu.yaml), avec R1-Distill-Qwen-1.5B en float32 sur CPU, 8 questions GSM8K, 8 échantillons par question et **au plus 1024 nouveaux tokens**. Cela représente environ 36 min par question, pour 3 s par pas de décodage avec un lot de 8.
+Run : DeepSeek-R1-Distill-Qwen-7B en 8-bit, N = 10 échantillons par question, au plus 4096 nouveaux tokens, 50 questions par jeu de données. Les tables sont dans [`results/tables/gpu/`](tables/gpu/), les figures dans [`results/figs/gpu/`](figs/gpu/).
+
+### Choix des jeux de données
+
+- **GSM8K a été abandonné** : le modèle a répondu juste aux 89 sorties terminées des 9 premières questions. Sans réponse fausse, l'AUROC n'est pas définie.
+- **MATH niveau 5** (compétitions, le niveau le plus difficile) l'a remplacé. C'est notre choix, absent du papier.
+- **TriviaQA** et **SciQ** sont deux jeux du papier, avec sa règle de correction (ROUGE-L > 0.3).
 
 ### Statistiques de génération
 
-| | Valeur |
-|---|---|
-| Échantillons | 64 (8 × 8) |
-| **Sorties coupées avant `</think>`** | **73 %** (47 / 64) |
-| Longueur moyenne d'une sortie | 981 tokens (plafond 1024) |
-| Longueur des traces terminées | 500 à 810 tokens |
-| « Wait » par trace | 3.0 |
-| Réponse finale | 1.6 token en moyenne |
-| Questions avec au moins une réponse valide | 6 / 8 |
-| Réponses distinctes par question | **1** |
-| Exactitude des réponses valides | **100 %** (17 / 17) |
-
-| Question | Réponse attendue | Sorties valides | Réponses |
+| | MATH niveau 5 | TriviaQA | SciQ |
 |---|---|---|---|
-| gsm8k-697 | 27 | 0 / 8 | — |
-| gsm8k-343 | 180000 | 0 / 8 | — |
-| gsm8k-843 | 19 | 6 / 8 | 19 ×6 |
-| gsm8k-1200 | 8 | 3 / 8 | 8 ×3 |
-| gsm8k-572 | 100 | 1 / 8 | 100 |
-| gsm8k-970 | 33 | 2 / 8 | 33 ×2 |
-| gsm8k-1118 | 5 | 4 / 8 | 5 ×4 |
-| gsm8k-139 | 70 | 1 / 8 | 70 |
+| Sorties coupées avant `</think>` | **43 %** | 2.4 % | 0.4 % |
+| Longueur moyenne d'une sortie (tokens) | 3282 | 508 | 382 |
+| Longueur moyenne d'une trace terminée | 2214 | 401 | 346 |
+| Réponse finale (tokens) | 2.3 | 8.1 | 8.1 |
+| « Wait » par trace | 10.2 | 3.5 | 1.8 |
+| Réponses distinctes par question | 1.0 | 6.5 | 5.0 |
+| Exactitude de la première réponse | 100 % (39 questions) | 22 % | 46 % |
+| Temps de génération par question | environ 17 min | environ 7 min | environ 3.5 min |
 
-### Conséquences
+**MATH ne permet pas de comparer les méthodes.** 11 questions sur 50 n'ont aucune réponse, et une seule des 287 sorties terminées est fausse. Les AUROC de ce jeu dans les CSV (dont des 1.00) reposent sur ce seul exemple négatif : elles ne doivent pas être lues. Ce jeu reste utile pour décrire le comportement du modèle : longues traces, nombreuses coupes, et des réponses identiques d'un tirage à l'autre quand elles aboutissent. La suite porte sur TriviaQA et SciQ.
 
-- **Aucune métrique n'est calculable.** Toutes les réponses évaluées sont correctes et il n'y a qu'une réponse par question. Sans exemple négatif, l'AUROC et l'AUPR ne sont pas définies. Les tables de [`results/tables/cpu_pilot_lrm/`](tables/cpu_pilot_lrm/) contiennent donc des `NaN`.
-- **Le plafond de 1024 tokens était trop bas**, même pour GSM8K avec un modèle 1.5B. Les sorties terminées font déjà 700 à 1000 tokens, et la plupart des autres raisonnent encore au moment de la coupe. Le choix de 1024 venait du coût CPU. La config GPU utilise 4096 tokens, et il faudra mesurer son taux de troncature (colonne `truncated` de `lrm_generation_stats.csv`).
-- **Biais de sélection.** Exclure les sorties coupées revient à garder seulement les raisonnements courts, qui sont aussi les plus faciles et les plus justes. C'est pourquoi l'exactitude est de 100 %. Ce biais est spécifique aux LRM, et il s'ajoute aux trois problèmes de la section 1.
-- **Le problème 2 est confirmé.** Sur les sorties entières, les poids du papier varient très peu : écart-type relatif 0.063, et 0.84 de rapport entre les poids extrêmes. Ils ne distinguent presque pas les échantillons.
-- **Ce qui est validé :** la chaîne complète sur un vrai LRM (génération avec log-probabilités, découpe `</think>`, extraction `\boxed{}`, NLI sur réponses et sorties, embeddings, études, figures) a tourné sans erreur, et les réponses extraites sont justes.
+### AUROC (IC à 95 % par bootstrap)
 
-### Une piste qui découle du pilote : compter la troncature comme de l'incertitude
+| Méthode | TriviaQA, 1re réponse | SciQ, 1re réponse | TriviaQA, réponses uniques | SciQ, réponses uniques |
+|---|---|---|---|---|
+| `sd_answer` (A) | **0.876** [0.74, 0.98] | 0.771 [0.62, 0.89] | 0.794 [0.68, 0.90] | 0.696 [0.60, 0.78] |
+| `sd_answer_fullw` | 0.869 [0.73, 0.98] | 0.768 [0.62, 0.89] | 0.794 [0.68, 0.91] | 0.694 [0.60, 0.78] |
+| `sd_uniform` | 0.872 [0.74, 0.98] | 0.763 [0.61, 0.88] | 0.789 [0.67, 0.90] | 0.691 [0.60, 0.78] |
+| `sd_embedding` (B) | 0.817 [0.64, 0.96] | **0.816** [0.68, 0.91] | 0.740 [0.61, 0.87] | **0.766** [0.69, 0.84] |
+| `sd_output` (papier) | 0.692 [0.47, 0.88] | 0.604 [0.44, 0.76] | 0.685 [0.55, 0.81] | 0.586 [0.49, 0.67] |
+| `vote` | 0.794 [0.59, 0.96] | 0.813 [0.67, 0.92] | 0.662 [0.56, 0.78] | 0.690 [0.62, 0.78] |
+| `se` | 0.843 [0.73, 0.94] | 0.593 [0.45, 0.73] | 0.735 [0.61, 0.85] | 0.550 [0.44, 0.65] |
+| `deg` | 0.860 [0.71, 0.97] | 0.762 [0.61, 0.88] | **0.804** [0.68, 0.92] | 0.725 [0.64, 0.80] |
+| `nl_answer` | 0.478 [0.27, 0.71] | 0.533 [0.36, 0.70] | 0.487 [0.36, 0.61] | 0.550 [0.47, 0.63] |
+| `nl` | 0.688 [0.46, 0.89] | 0.681 [0.53, 0.82] | 0.622 [0.50, 0.75] | 0.662 [0.57, 0.74] |
+| `ne` | 0.804 [0.65, 0.93] | 0.723 [0.57, 0.86] | 0.751 [0.62, 0.87] | 0.689 [0.58, 0.77] |
+| `pe` | 0.716 [0.52, 0.89] | 0.738 [0.58, 0.87] | 0.638 [0.49, 0.80] | 0.713 [0.62, 0.79] |
+
+« 1re réponse » évalue la réponse du premier échantillon (50 par jeu), celle qu'un utilisateur recevrait. « Réponses uniques » suit le protocole du papier (326 sur TriviaQA, 249 sur SciQ).
+
+![AUROC, première réponse (le panneau MATH est vide : AUROC non définie)](figs/gpu/lrm_main_first_auroc.png)
+
+### AUPR (moyenne des deux classes positives)
+
+| Méthode | TriviaQA, 1re | SciQ, 1re | TriviaQA, uniques | SciQ, uniques |
+|---|---|---|---|---|
+| `sd_answer` | 0.789 | 0.782 | 0.687 | 0.662 |
+| `sd_uniform` | 0.787 | 0.776 | 0.688 | 0.661 |
+| `sd_embedding` | 0.763 | 0.837 | 0.653 | 0.744 |
+| `sd_output` | 0.684 | 0.601 | 0.600 | 0.551 |
+| `vote` | 0.750 | 0.790 | 0.632 | 0.667 |
+| `se` | 0.727 | 0.582 | 0.596 | 0.533 |
+| `deg` | 0.781 | 0.776 | 0.697 | 0.688 |
+
+L'AUPR conduit aux mêmes conclusions que l'AUROC.
+
+### Écart entre `sd_answer` et les autres méthodes
+
+AUROC de `sd_answer` moins AUROC de la méthode, sur les mêmes rééchantillonnages des questions. Un écart positif est en faveur de `sd_answer`. Le papier utilise un test t apparié sur ses 28 couples modèle × jeu de données, ce que nous n'avons pas.
+
+| Comparé à | TriviaQA, 1re | SciQ, 1re | TriviaQA, uniques | SciQ, uniques |
+|---|---|---|---|---|
+| `sd_output` | +0.18 [-0.01, 0.40] | +0.17 [-0.05, 0.36] | +0.11 [-0.01, 0.24] | +0.11 [-0.00, 0.23] |
+| `sd_uniform` | +0.01 [-0.01, 0.03] | +0.01 [-0.02, 0.03] | +0.01 [-0.01, 0.02] | +0.01 [-0.01, 0.02] |
+| `sd_embedding` | +0.06 [-0.08, 0.21] | -0.05 [-0.18, 0.08] | +0.05 [-0.06, 0.18] | -0.07 [-0.15, 0.01] |
+| `vote` | +0.08 [-0.03, 0.24] | -0.04 [-0.16, 0.06] | **+0.13** [0.00, 0.23] | +0.01 [-0.09, 0.08] |
+| `se` | +0.03 [-0.07, 0.13] | **+0.18** [0.05, 0.31] | +0.06 [-0.01, 0.15] | **+0.15** [0.05, 0.23] |
+| `deg` | +0.02 [-0.02, 0.07] | +0.01 [-0.03, 0.05] | -0.01 [-0.06, 0.05] | **-0.03** [-0.06, -0.00] |
+
+En gras : intervalle qui exclut 0. Ces intervalles ne sont pas corrigés pour les comparaisons multiples : avec autant de comparaisons, un écart limite peut être dû au hasard.
+
+### Seuil ROUGE-L de correction (réponses uniques)
+
+| Seuil | 0.1 | 0.3 | 0.5 | 0.9 |
+|---|---|---|---|---|
+| **TriviaQA**, réponses comptées justes | 21 % | 10 % | 7 % | 4 % |
+| `sd_answer` | 0.75 | 0.79 | 0.81 | 0.79 |
+| `sd_output` | 0.61 | 0.69 | 0.73 | 0.65 |
+| `sd_embedding` | 0.55 | 0.74 | 0.74 | 0.82 |
+| `vote` | 0.56 | 0.66 | 0.77 | 0.91 |
+| `se` | 0.77 | 0.74 | 0.71 | 0.67 |
+| `deg` | 0.71 | 0.80 | 0.86 | 0.84 |
+| **SciQ**, réponses comptées justes | 47 % | 28 % | 19 % | 11 % |
+| `sd_answer` | 0.75 | 0.70 | 0.76 | 0.71 |
+| `sd_output` | 0.60 | 0.59 | 0.62 | 0.62 |
+| `sd_embedding` | 0.66 | 0.77 | 0.82 | 0.81 |
+| `vote` | 0.56 | 0.69 | 0.80 | 0.88 |
+| `se` | 0.62 | 0.55 | 0.58 | 0.55 |
+| `deg` | 0.74 | 0.72 | 0.78 | 0.74 |
+
+![Seuil de correction, SciQ](figs/gpu/lrm_threshold_sciq.png)
+
+`sd_answer` reste au-dessus de `sd_output` à tous les seuils. Le classement des autres méthodes, lui, change avec le seuil, contrairement au papier où SD reste en tête. `vote` et `sd_embedding` montent nettement quand la règle devient stricte. Une explication probable : une règle stricte ne garde que les réponses courtes et exactes, qui sont aussi celles qui se répètent à l'identique. Aux seuils élevés, les réponses justes sont très peu nombreuses et les valeurs bruitées.
+
+### Nombre d'échantillons M (Figure 1 du papier, 1re réponse)
+
+| M | 2 | 4 | 7 | 10 |
+|---|---|---|---|---|
+| TriviaQA, `sd_answer` | 0.825 | 0.851 | 0.874 | 0.876 |
+| TriviaQA, `vote` | 0.696 | 0.797 | 0.824 | 0.794 |
+| SciQ, `sd_answer` | 0.594 | 0.680 | 0.775 | 0.771 |
+| SciQ, `vote` | 0.656 | 0.762 | 0.824 | 0.813 |
+
+Sur TriviaQA, quelques échantillons suffisent. Sur SciQ, `sd_answer` progresse jusqu'à M ≈ 7, alors que le papier observe une stabilité à partir de 4 références.
+
+![Nombre d'échantillons, SciQ](figs/gpu/lrm_samples_sciq.png)
+
+### Budget adaptatif (C)
+
+| tol | N fixe | 0.2 | 0.1 | 0.05 | 0.02 | 0.01 |
+|---|---|---|---|---|---|---|
+| TriviaQA, échantillons en moyenne | 9.7 | 4.0 | 5.1 | 6.4 | 7.8 | 8.0 |
+| TriviaQA, AUROC | 0.876 | 0.834 | 0.855 | 0.867 | 0.860 | 0.865 |
+| SciQ, échantillons en moyenne | 10.0 | 3.5 | 3.9 | 4.8 | 6.0 | 6.4 |
+| SciQ, AUROC | 0.771 | 0.686 | 0.696 | 0.696 | 0.712 | 0.713 |
+
+Sur TriviaQA, `tol = 0.05` économise un tiers des échantillons pour 0.01 d'AUROC. Sur SciQ, l'arrêt anticipé coûte 0.06 à 0.09. Ces valeurs sont sans intervalles. L'économie de temps suppose aussi de générer les échantillons l'un après l'autre : ici les 10 sont générés en un lot, dont la durée est celle de la sortie la plus longue.
+
+### Poids, température et largeur de bande
+
+| Dispersion des poids dans une question | MATH | TriviaQA | SciQ |
+|---|---|---|---|
+| Poids du papier : min / max | 0.83 | 0.60 | 0.59 |
+| Poids de (A) : min / max | 1.00 | 0.46 | 0.29 |
+
+- **Poids.** Les poids de (A) varient plus que ceux du papier sur TriviaQA et SciQ, mais `sd_answer`, `sd_answer_fullw` et `sd_uniform` donnent presque les mêmes AUROC. La variation n'est pas informative ici. Sur MATH, les réponses d'une question sont identiques, et leurs poids aussi.
+- **Température des poids** (0.1 à 1.0) : aucun effet, `sd_answer` varie d'au plus 0.004.
+- **Largeur de bande h** de (B) : sur TriviaQA, h = 0.25 donne 0.776 contre 0.740 à partir de h = 0.5. Sur SciQ, la courbe est plate (0.764 à 0.766).
+
+### Lecture
+
+- **Appliquer le papier tel quel à un LRM fonctionne moins bien.** `sd_answer` dépasse `sd_output` sur les deux jeux, pour les deux cibles, de 0.11 à 0.18. Pris un par un, les intervalles contiennent encore 0 : la tendance est régulière mais pas démontrée. La cause attendue est la troncature (problème 1) : la NLI ne voit en général pas la réponse.
+- **La pondération de SD n'apporte rien de mesurable.** Un noyau NLI sur les réponses avec des poids uniformes fait aussi bien.
+- **SD contre le vote majoritaire : pas de réponse nette.** `sd_answer` est devant sur TriviaQA, à égalité ou un peu derrière sur SciQ, et l'ordre s'inverse avec le seuil de correction.
+- **`se` est nettement derrière sur SciQ**, mais pas sur TriviaQA. `deg`, qui partage la NLI de SD, fait à peu près jeu égal avec `sd_answer`.
+- **(B) est une alternative crédible** : au seuil du papier, meilleure sur SciQ et un peu moins bonne sur TriviaQA, sans écart établi, pour un coût bien plus faible.
+
+À titre de repère, le papier rapporte pour SD avec Mistral-7B une AUROC de 0.866 sur TriviaQA et 0.771 sur SciQ (SE : 0.690 et 0.618). Le modèle, le mode de génération et le nombre de questions diffèrent : ces chiffres ne sont pas comparables directement aux nôtres.
+
+### Limites
+
+- **50 questions par jeu**, un seul modèle, en 8-bit.
+- **Correction par ROUGE-L.** Certaines réponses justes rédigées en phrase sont comptées fausses : « Heat is released into the atmosphere » est refusée pour « heat ». Au total, 2 % des réponses sur TriviaQA et 8 % sur SciQ contiennent la réponse attendue mais sont notées fausses (toutes ne sont pas pour autant justes).
+- **`sd_output` est limité par notre NLI** : une NLI à contexte long pourrait réduire l'écart avec `sd_answer`.
+- **Troncature sur MATH** : écarter les sorties coupées ne garde que les raisonnements courts, plus faciles et plus justes.
+- P(True) n'est pas évalué.
+
+### Une piste : compter la troncature comme de l'incertitude
 
 Une sortie coupée n'a pas de réponse, mais elle dit quelque chose : le modèle n'a pas convergé. Le pipeline actuel l'écarte, comme le fait le protocole standard. Une variante naturelle de (A) garde ces tirages au **dénominateur**, comme une masse « sans réponse » à distance 1 de toute réponse :
 
 $$SD_A⁺(a\*) = \sum_{i \, valide} w_i K(a\*, a_i) / \sum_{i \, tous} w_i$$
 
-Une réponse soutenue par 1 tirage valide sur 8 aurait alors une confiance faible, au lieu de 1 aujourd'hui (par exemple gsm8k-572 et gsm8k-139). C'est quelques lignes dans `answer_semantic_density`. Elle n'est pas implémentée, mais c'est l'extension la plus directement motivée par ce qu'on observe.
+Une réponse soutenue par 1 tirage valide sur 10 aurait alors une confiance faible, au lieu de 1 aujourd'hui. Elle n'est pas implémentée. Pour l'évaluer sur MATH, il faudrait aussi assez de réponses fausses, ce que notre run ne fournit pas.
 
-## 6. Lancer le run complet (GPU)
+## 6. Relancer le run
 
-Il faut environ 15 Go de GPU en bfloat16 pour DeepSeek-R1-Distill-Qwen-7B :
+Sur un GPU de 16 Go, le modèle est chargé en 8-bit (`load_in_8bit: true` dans la config) :
 
 ```bash
-python codes/run_extension.py --config configs/extension/r1_distill_qwen7b.yaml
-# test rapide sur 20 questions (le cache est ensuite étendu par le run complet)
-python codes/run_extension.py --config configs/extension/r1_distill_qwen7b.yaml --set n_questions=20
+python codes/run_extension.py --config configs/extension/r1_distill_qwen7b.yaml \
+       --set n_questions=50 tables_dir=results/tables/gpu figs_dir=results/figs/gpu
 ```
 
-La config porte sur 200 questions GSM8K et 200 TriviaQA, avec N = 10 échantillons, au plus 4096 tokens, T = 0.6 et top-p = 0.95. Les études utilisent les largeurs $h \in \{0.25, 0.35, 0.5, 0.7, 1.0\}$ et les tolérances adaptatives \text{tol} \in \{0.2, 0.1, 0.05, 0.02, 0.01\}$. Le temps se compte en heures sur un GPU de 24 Go. Pour aller plus vite : `--no-output-nli` saute la NLI sur les sorties entières (la baseline `sd_output`), qui est l'étape la plus chère après la génération.
+Tout ce qui est en cache (`cache/`, non versionné) est réutilisé. Sur un T4, la génération complète représente environ 23 h, dont 14 h pour MATH.
 
 Prochaines étapes :
-1. **Lancer le run GPU**, d'abord avec `n_questions=20` pour mesurer la vitesse et le taux de troncature (si celui-ci dépasse 10 %, passer à 8192 tokens).
-2. **Comparer (A) avec `sd_output` (le papier tel quel) et avec `vote`.** C'est la question centrale : SD apporte-t-elle quelque chose par rapport au vote majoritaire sur un LRM ?
-3. **Comparer les poids :** `sd_answer`, `sd_answer_fullw` et `sd_uniform`, pour savoir si $p(a\|r,x)$ est informatif.
-4. **Tracer la courbe budget / AUROC de (C)**, à comparer à M fixe.
-5. Si la troncature reste significative, **implémenter et évaluer SD_A⁺**.
+1. **Augmenter le nombre de questions** sur TriviaQA et SciQ, la config en prévoit 200. C'est ce qui manque pour conclure sur `sd_output` et `vote`.
+2. **Ajouter une règle de correction** qui accepte la réponse attendue dans une phrase, et vérifier que le classement tient.
+3. **Trouver un jeu de raisonnement avec plus d'erreurs et moins de coupes**, ou relancer MATH avec 8192 tokens.
+4. **Implémenter et évaluer SD_A⁺.**
