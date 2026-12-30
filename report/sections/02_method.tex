@@ -1,10 +1,11 @@
-\section{Semantic Density: Motivation and Foundations}
-% TODO:
-% - Semantic space: embedding v = E(y|x), ||v|| = 1/2, three cases (equivalent / unrelated / contradictory).
-% - Expected squared distance from NLI: E||v*-v_i||^2 = p_c + p_n / 2.
-% - Kernel density estimation: Epanechnikov kernel without normalization constant.
-% - Probability-weighted estimator with p(y_i|x)^{1/L_i} (why not plain counts?).
-% - Final SD formula and properties (SD in [0,1], per-response confidence).
-% - Question: why does density give a confidence measure? Under which assumptions?
-%   (reliable NLI, references representative of p(y|x), calibrated token probabilities...)
-% - Links and differences with semantic entropy.
+\section{Semantic Density : motivation et fondements}
+\label{sec:methode}
+% TODO :
+% - Espace sémantique : embedding v = E(y|x), ||v|| = 1/2, trois cas (équivalentes / sans rapport / contradictoires).
+% - Distance carrée attendue à partir de la NLI : E||v*-v_i||^2 = p_c + p_n / 2.
+% - Estimation de densité par noyau : noyau d'Epanechnikov sans constante de normalisation.
+% - Estimateur pondéré par les probabilités p(y_i|x)^{1/L_i} (pourquoi pas de simples comptes ?).
+% - Formule finale de SD et propriétés (SD dans [0,1], confiance par réponse).
+% - Question : pourquoi une densité mesure-t-elle la confiance ? Sous quelles hypothèses ?
+%   (NLI fiable, références représentatives de p(y|x), probabilités de tokens calibrées...)
+% - Liens et différences avec l'entropie sémantique.
