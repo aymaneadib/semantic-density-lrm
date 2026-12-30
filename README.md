@@ -1,62 +1,103 @@
 # semantic-density-lrm
 
-Reimplementation of **Semantic Density** (Qiu & Miikkulainen, 2024, [arXiv:2405.13845](https://arxiv.org/abs/2405.13845)) for LLM uncertainty quantification, and its extension to *Large Reasoning Models* (LRMs).
-MVA *Foundations of Deep Learning* project.
+Réimplémentation de **Semantic Density** (SD ; Qiu & Miikkulainen, 2024,
+[arXiv:2405.13845](https://arxiv.org/abs/2405.13845)), une mesure de l'incertitude des LLM, et son extension aux
+modèles de raisonnement (*Large Reasoning Models*, LRM).
+Projet du cours *Foundations of Deep Learning* du master MVA.
 
-This is an independent reimplementation: the authors' code is not used.
+La réimplémentation est indépendante : le code des auteurs n'est pas utilisé.
 
-## Goals
-1. **Part 1, reimplementation:**
-   - Understand and reimplement Semantic Density (SD).
-   - Reproduce part of the experiments on 2 LLMs (Llama-3.1-8B-Instruct, Mistral-7B-Instruct) and 3 QA datasets (TriviaQA, SciQ, NQ-open).
-   - Compare SD to semantic entropy and other baselines (PE, NE, NL, Deg).
-   - Study sensitivity to the NLI model, the number of generations and the temperature.
-2. **Part 2, extension:** apply SD to an LRM (DeepSeek-R1-Distill) and propose an improvement.
+## Objectifs
+
+1. **Partie 1, réimplémentation**
+   - Comprendre et réimplémenter SD.
+   - Reproduire une partie des expériences sur 2 LLM et 3 jeux de questions-réponses (TriviaQA, SciQ, NQ-open).
+   - Comparer SD à l'entropie sémantique et aux autres méthodes (PE, NE, NL, Deg, P(True)).
+   - Étudier la sensibilité au modèle NLI, au nombre de réponses générées et à la température.
+2. **Partie 2, extension**
+   - Appliquer SD à un LRM (DeepSeek-R1-Distill-Qwen-7B).
+   - Proposer et évaluer des adaptations : (A) densité sur la réponse finale, (B) noyau sur des embeddings,
+     (C) nombre d'échantillons adaptatif.
+
+## Résultats
+
+| Partie | Document | Conditions |
+|---|---|---|
+| 1 | [`results/results-Part1.md`](results/results-Part1.md) | essai sur CPU avec un petit modèle (Qwen2.5-0.5B), 30 questions par jeu |
+| 2 | [`results/Results-Part2.md`](results/Results-Part2.md) | GPU T4, DeepSeek-R1-Distill-Qwen-7B en 8 bits, TriviaQA et SciQ, 50 questions par jeu |
+
+Le rapport est dans [`report/main.pdf`](report/main.pdf).
 
 ## Installation
+
 ```bash
 pip install -r requirements.txt
+python -m pytest codes/tests
 ```
 
-## Project structure
+## Organisation du dépôt
+
 ```
+codes/              tout le code Python (détails dans codes/README.md)
+  run_experiments.py    partie 1 : résultats principaux
+  run_sensitivity.py    partie 1 : études de sensibilité
+  run_extension.py      partie 2 en entier
+  make_figures.py       figures du rapport pour la partie 2
+  tests/                tests unitaires
 configs/
-  base.yaml                 shared defaults (seed, M, NLI model, paths...)
-  reimplementation/         Part 1 model configs (llama3_8b, mistral_7b)
-  extension/                Part 2 model config (r1_distill_qwen7b)
-src/
-  common/                   shared building blocks
-    utils.py                  seeds, configs, caching
-    data.py                   datasets and prompts
-    generation.py             generation + log-probabilities
-    nli.py                    NLI model, pairwise matrices
-    correctness.py            ROUGE-L / numeric match
-    metrics.py                AUROC, AUPR, bootstrap
-    plotting.py               figure helpers
-  reimplementation/         PART 1: the paper
-    semantic_density.py       Semantic Density
-    baselines.py              semantic entropy, PE, NE, NL, Deg
-    experiments.py            pipeline + ablation functions used by notebooks 01/02
-  extension/                PART 2: our contribution
-    reasoning.py              trace / final answer split
-    answer_density.py         (A) answer-level density
-    embedding_density.py      (B) embedding-kernel density
-    adaptive_sampling.py      (C) adaptive number of references
-    experiments.py            functions used by notebook 03
-results/                    report-style notebooks (the results live here)
-  01_reimplementation.ipynb   main results on 2 LLMs
-  02_sensitivity.ipynb        number of generations, NLI model, temperature
-  03_extension_lrm.ipynb      SD on an LRM + extension
-  figs/                       figures saved by the notebooks (used by the report)
-report/                     LaTeX report (main.tex, sections/, references.bib)
-cache/                      generations and NLI matrices (created at run time, not versioned)
+  base.yaml             réglages communs (graine, M, modèle NLI, chemins...)
+  reimplementation/     modèles de la partie 1
+  extension/            modèles de la partie 2
+results/
+  01_reimplementation.ipynb   résultats principaux de la partie 1
+  02_sensitivity.ipynb        études de sensibilité
+  03_extension_lrm.ipynb      SD sur un LRM et extensions
+  tables/, figs/              tableaux et figures produits par les scripts
+report/             rapport LaTeX (main.tex, sections/, figures/, references.bib)
+cache/              générations et matrices NLI (créé à l'exécution, non versionné)
 ```
-Dependencies go one way only: `extension` → `reimplementation` → `common`.
 
-## How it works
-The notebooks in `results/` contain no logic. They call the functions in `src/*/experiments.py` and display the tables and figures those functions return.
+## Lancer les expériences
 
-Generations and NLI matrices are expensive, so they are cached in `cache/`. Re-running a cell reloads them from there instead of recomputing.
+Les modèles 7B se chargent en 8 bits sur un GPU de 16 Go (`load_in_8bit: true` dans leur config). Les modèles
+Llama sont soumis à licence sur le Hugging Face Hub : il faut l'accepter puis se connecter (`huggingface-cli login`).
 
-## Reproducibility
-All seeds and hyperparameters are in `configs/`. Notebooks can override values at call time, e.g. `load_config(path, temperature=0.5)`.
+```bash
+# Partie 1 : résultats principaux
+python codes/run_experiments.py --config configs/reimplementation/qwen_7b_base.yaml \
+                                         configs/reimplementation/mistral_7b.yaml
+
+# Partie 1 : études de sensibilité
+python codes/run_sensitivity.py --config configs/reimplementation/mistral_7b.yaml --dataset sciq
+
+# Partie 2 : les conditions des résultats versionnés
+python codes/run_extension.py --config configs/extension/r1_distill_qwen7b.yaml \
+       --set n_questions=50 tables_dir=results/tables/gpu figs_dir=results/figs/gpu
+```
+
+Pour vérifier sur CPU que toute la chaîne de la partie 1 tourne, avec de très petits modèles (les chiffres obtenus
+n'ont pas de sens) :
+
+```bash
+python codes/run_experiments.py --config configs/reimplementation/debug_tiny.yaml --datasets sciq --set n_questions=6
+```
+
+## Fonctionnement
+
+Les calculs sont dans `codes/` ; les notebooks de `results/` appellent ces fonctions et affichent les tableaux et
+les figures.
+
+Les générations et les matrices NLI sont coûteuses : elles sont mises en cache dans `cache/`. Une exécution
+interrompue reprend là où elle s'est arrêtée.
+
+## Rapport
+
+```bash
+python codes/make_figures.py                     # figures de la partie 2, à partir de results/tables/gpu/
+cd report && latexmk -pdf main.tex
+```
+
+## Reproductibilité
+
+Les graines et les hyperparamètres sont dans `configs/`. Toute valeur peut être remplacée au lancement avec
+`--set clé=valeur`, ou dans un notebook avec `load_config(chemin, temperature=0.5)`.
