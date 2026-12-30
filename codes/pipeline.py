@@ -80,7 +80,7 @@ def get_generations(cfg: dict, dataset: str, overwrite: bool = False) -> list[di
     temperatures = _likelihood_temperatures(cfg)
     todo = questions[len(records):]
     if todo:
-        model, tokenizer = load_llm(cfg["model_name"], cfg["dtype"], cfg["device"])
+        model, tokenizer = load_llm(cfg["model_name"], cfg["dtype"], cfg["device"], cfg["load_in_8bit"])
         with open(path, "a", encoding="utf-8") as f:
             for question in tqdm(todo, desc=f"generate {run_name(cfg, dataset)}"):
                 record = _generate_record(model, tokenizer, question, few_shot, cfg, dataset, temperatures)
@@ -117,7 +117,7 @@ def _generate_record(model, tokenizer, question: dict, few_shot: list[dict], cfg
 
 def _rescore_likelihoods(records: list[dict], few_shot: list[dict], cfg: dict,
                          temperatures: list[float]) -> None:
-    model, tokenizer = load_llm(cfg["model_name"], cfg["dtype"], cfg["device"])
+    model, tokenizer = load_llm(cfg["model_name"], cfg["dtype"], cfg["device"], cfg["load_in_8bit"])
     for record in tqdm(records, desc="rescore likelihoods"):
         if record["responses"]:
             prompt = build_prompt(record["question"], few_shot)
@@ -131,6 +131,7 @@ def _generation_settings(cfg: dict) -> dict:
     keys = ["model_name", "dtype", "dataset_source", "data_seed", "n_few_shot",
             "sampling_method", "n_references", "max_new_tokens", "stop_strings"]
     keys += ["diversity_penalty"] if cfg["sampling_method"] == "diverse_beam" else ["temperature", "top_p"]
+    keys += ["load_in_8bit"] if cfg["load_in_8bit"] else []  # absent in 16-bit, older caches stay valid
     return {key: cfg[key] for key in keys}
 
 
@@ -169,12 +170,15 @@ def get_p_true(cfg: dict, dataset: str, records: list[dict], overwrite: bool = F
 
     todo = [r for r in records if r["responses"] and not is_done(r)]
     if todo:
-        model, tokenizer = load_llm(cfg["model_name"], cfg["dtype"], cfg["device"])
+        model, tokenizer = load_llm(cfg["model_name"], cfg["dtype"], cfg["device"], cfg["load_in_8bit"])
         few_shot = p_true_few_shot([_p_true_example(r, cfg) for r in shots])
         for k, record in enumerate(tqdm(todo, desc=f"P(True) {run_name(cfg, dataset)}")):
             ideas = _ideas(record, cfg)
             prompts = [few_shot + p_true_prompt(record["question"], ideas, text) for text in _texts(record)]
-            scored = continuation_logprobs(model, tokenizer, prompts, [" True"] * len(prompts), [1.0])
+            scored = []
+            for start in range(0, len(prompts), cfg["p_true_batch_size"]):  # long prompts (memory)
+                batch = prompts[start:start + cfg["p_true_batch_size"]]
+                scored += continuation_logprobs(model, tokenizer, batch, [" True"] * len(batch), [1.0])
             # The original code keeps the mean log-likelihood of " True"; exp() makes it a probability.
             values = [math.exp(s["logprob"]["1"] / s["n_tokens"]) for s in scored]
             cache["values"][record["id"]] = {"texts": _texts(record), "p_true": values}

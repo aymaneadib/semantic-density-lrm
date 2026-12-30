@@ -19,10 +19,20 @@ from __future__ import annotations
 
 import numpy as np
 import torch
-from transformers import AutoModelForSequenceClassification, AutoTokenizer
+from huggingface_hub import hf_hub_download
+from transformers import AutoConfig, AutoModelForSequenceClassification, AutoTokenizer
+
+from config import resolve_path, short_model_name
 
 # Column order of every NLI array of the project.
 CONTRADICTION, NEUTRAL, ENTAILMENT = 0, 1, 2
+
+# Repositories that only have weights in the old (non zip) torch format, which recent
+# versions of torch refuse to load with weights_only=True.
+OLD_FORMAT_MODELS = ("microsoft/deberta-large-mnli", "microsoft/deberta-base-mnli")
+
+# Input size of the NLI models. The deberta-*-mnli tokenizers set no limit of their own.
+MAX_LENGTH = 512
 
 # One NLI model in memory at a time.
 _loaded: dict = {}
@@ -44,7 +54,7 @@ class NLIModel:
         self.device = device
         self.batch_size = batch_size
         self.tokenizer = AutoTokenizer.from_pretrained(model_name)
-        self.model = AutoModelForSequenceClassification.from_pretrained(model_name).to(device).eval()
+        self.model = AutoModelForSequenceClassification.from_pretrained(_checkpoint(model_name)).to(device).eval()
         self.columns = _label_columns(self.model.config.id2label)
 
     @torch.no_grad()
@@ -59,6 +69,29 @@ class NLIModel:
         return np.concatenate(probs).astype(np.float32)
 
 
+def _checkpoint(model_name: str) -> str:
+    """Where to load the NLI weights from: the Hub name, or, for OLD_FORMAT_MODELS,
+    a local copy saved once in the current torch format (cache/models/).
+
+    The original file has to be unpickled (weights_only=False), hence the explicit
+    list of trusted repositories.
+    """
+    if model_name not in OLD_FORMAT_MODELS:
+        return model_name
+    folder = resolve_path("cache") / "models" / short_model_name(model_name)
+    weights = folder / "pytorch_model.bin"
+    if not weights.exists():
+        folder.mkdir(parents=True, exist_ok=True)
+        state = torch.load(hf_hub_download(model_name, "pytorch_model.bin"),
+                           map_location="cpu", weights_only=False)
+        state.pop("config", None)  # not a weight
+        AutoConfig.from_pretrained(model_name).save_pretrained(folder)
+        partial = weights.with_suffix(".part")
+        torch.save(state, partial)
+        partial.replace(weights)
+    return str(folder)
+
+
 def encode_pairs(tokenizer, premises: list[str], hypotheses: list[str]):
     """Tokenize (premise, hypothesis) pairs for an NLI model.
 
@@ -68,21 +101,54 @@ def encode_pairs(tokenizer, premises: list[str], hypotheses: list[str]):
     the paper, it is what the published numbers were computed with. Other
     tokenizers (RoBERTa: "</s></s>" between the texts) get the pair format they
     were trained with.
+
+    Long texts (whole outputs of a reasoning model) are cut to their beginning, each
+    one to half of the input: cutting the joined text would drop the hypothesis.
+    To compare their ends instead, cut them beforehand (nli_matrix, keep="end").
     """
     if tokenizer.sep_token == "[SEP]":
-        texts = [f"{premise} [SEP] {hypothesis}" for premise, hypothesis in zip(premises, hypotheses)]
-        return tokenizer(texts, padding=True, truncation=True, return_tensors="pt")
-    return tokenizer(premises, hypotheses, padding=True, truncation=True, return_tensors="pt")
+        half = MAX_LENGTH // 2 - 2  # room for the special tokens
+        texts = [f"{_clip(tokenizer, premise, half)} [SEP] {_clip(tokenizer, hypothesis, half)}"
+                 for premise, hypothesis in zip(premises, hypotheses)]
+        return tokenizer(texts, padding=True, truncation=True, max_length=MAX_LENGTH, return_tensors="pt")
+    return tokenizer(premises, hypotheses, padding=True, truncation=True, max_length=MAX_LENGTH,
+                     return_tensors="pt")
 
 
-def nli_matrix(nli: NLIModel, question: str, responses: list[str]) -> np.ndarray:
+def _clip(tokenizer, text: str, n_tokens: int) -> str:
+    """`text` itself if it has at most n_tokens tokens, else its first n_tokens tokens."""
+    ids = tokenizer(text, add_special_tokens=False).input_ids
+    return text if len(ids) <= n_tokens else tokenizer.decode(ids[:n_tokens])
+
+
+def _question_and_end(tokenizer, question: str, response: str, n_tokens: int = MAX_LENGTH // 2 - 2) -> str:
+    """"question response", cutting the beginning of the response if the whole does
+    not fit in n_tokens tokens: the question is kept, and so is the final answer."""
+    ids = tokenizer(response, add_special_tokens=False).input_ids
+    text, n_kept = f"{question} {response}", len(ids)
+    # Decoding and tokenizing again may add a token, hence the loop.
+    while n_kept > 0 and (excess := len(tokenizer(text, add_special_tokens=False).input_ids) - n_tokens) > 0:
+        n_kept = max(n_kept - excess, 0)
+        text = f"{question} {tokenizer.decode(ids[len(ids) - n_kept:])}"
+    return text
+
+
+def nli_matrix(nli: NLIModel, question: str, responses: list[str], keep: str = "start") -> np.ndarray:
     """(M, M, 3) array whose entry [i, j] is the prediction for premise = response i,
     hypothesis = response j.
 
     Every ordered pair is computed, including i == j: Algorithm 1 runs the NLI model
     on each (target, reference) pair, and the target is one of the references.
+
+    keep: which part of a response too long for the model is read, its "start"
+    (encode_pairs) or its "end".
     """
-    texts = [f"{question} {response}" for response in responses]
+    if keep == "end":
+        texts = [_question_and_end(nli.tokenizer, question, response) for response in responses]
+    elif keep == "start":
+        texts = [f"{question} {response}" for response in responses]
+    else:
+        raise ValueError(f"Unknown part to keep {keep!r}")
     m = len(texts)
     premises = [texts[i] for i in range(m) for _ in range(m)]
     hypotheses = [texts[j] for _ in range(m) for j in range(m)]

@@ -23,6 +23,10 @@ THINK_OPEN, THINK_CLOSE = "<think>", "</think>"
 # A number as written in math answers: optional sign, digits with thousands
 # separators, optional decimals (e.g. "-1,234.5").
 NUMBER = re.compile(r"-?\d[\d,]*(?:\.\d+)?|-?\.\d+")
+# Datasets whose answers are numbers.
+NUMERIC_DATASETS = ("gsm8k", "math5")
+# The last number of "\\frac{3}{4}" or "2\\sqrt{3}" is not their value.
+EXPRESSION = re.compile(r"\\[dt]?frac|\\sqrt|\\pi")
 
 ARTICLES = {"a", "an", "the"}
 
@@ -70,7 +74,7 @@ def extract_final_answer(text: str, dataset: str) -> tuple[str, tuple[int, int] 
     """Final answer of a full output and its (start, end) offsets in `text`.
 
     Only the part after "</think>" is searched. The answer is the content of the
-    last \\boxed{...}; without a box, GSM8K falls back to the last number and the
+    last \\boxed{...}; without a box, the numeric datasets fall back to the last number and the
     QA datasets to the first line of the visible answer. ("", None) if nothing is
     found (truncated output, empty answer).
     """
@@ -78,7 +82,7 @@ def extract_final_answer(text: str, dataset: str) -> tuple[str, tuple[int, int] 
     visible = text[offset:]
     span = find_boxed(visible)
     if span is None:
-        span = _last_number(visible) if dataset == "gsm8k" else _first_line(visible)
+        span = _last_number(visible) if dataset in NUMERIC_DATASETS else _first_line(visible)
     if span is None:
         return "", None
     start, end = span
@@ -92,10 +96,10 @@ def answer_key(answer: str, dataset: str) -> str:
     """Normalized form of an answer: two answers with the same key are the same
     answer (deduplication and the majority-vote baseline).
 
-    GSM8K: the number in canonical form ("1,200.0" -> "1200"); other datasets:
+    Numeric datasets: the number in canonical form ("1,200.0" -> "1200"); other datasets:
     lowercase, without punctuation, articles and extra spaces (SQuAD normalization).
     """
-    if dataset == "gsm8k":
+    if dataset in NUMERIC_DATASETS:
         number = parse_number(answer)
         if number is not None:
             return f"{number:g}" if abs(number) < 1e15 else str(number)
@@ -105,8 +109,10 @@ def answer_key(answer: str, dataset: str) -> str:
 
 def parse_number(text: str) -> float | None:
     """Last number of a text as a float ("$1,234.50" -> 1234.5), None if there is none.
-    A simple fraction "a/b" is evaluated."""
+    A simple fraction "a/b" is evaluated, LaTeX expressions are not numbers."""
     text = text.replace("\\!", "").replace("{,}", ",")
+    if EXPRESSION.search(text):
+        return None
     fraction = re.search(r"(-?\d+)\s*/\s*(\d+)\s*$", text)
     if fraction and int(fraction.group(2)) != 0:
         return int(fraction.group(1)) / int(fraction.group(2))
@@ -120,7 +126,7 @@ def parse_number(text: str) -> float | None:
 
 
 def gsm8k_correct(answer: str, gold: str) -> bool:
-    """Exact numeric match with the gold answer of GSM8K."""
+    """Exact numeric match with the gold answer of GSM8K or MATH."""
     predicted, expected = parse_number(answer), parse_number(gold)
     return predicted is not None and expected is not None and abs(predicted - expected) < 1e-6
 

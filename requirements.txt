@@ -1,6 +1,7 @@
 torch>=2.1
 transformers>=4.56      # from_pretrained(dtype=...), diverse beam search from the Hub
 accelerate>=0.30
+bitsandbytes>=0.43      # 8-bit weights (load_in_8bit)
 datasets>=2.19
 numpy
 scipy

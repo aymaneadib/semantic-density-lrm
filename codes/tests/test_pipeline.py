@@ -6,7 +6,7 @@ import pytest
 import sensitivity
 from config import load_config
 from nli import CONTRADICTION, ENTAILMENT
-from pipeline import METHODS, compute_scores, evaluate, select_targets
+from pipeline import METHODS, _generation_settings, compute_scores, evaluate, select_targets
 from tables import parameter_table
 from conftest import one_hot_nli
 
@@ -78,3 +78,8 @@ def test_references_among_generations(toy_run):
     np.testing.assert_array_equal(sensitivity.references_among(q1, range(2)), [0])
     np.testing.assert_array_equal(sensitivity.references_among(q1, range(4)), [0, 1])
     assert len(sensitivity.references_among(q1, [3])) == 0  # empty output only
+
+
+def test_8bit_generations_are_not_mixed_with_16bit_ones():
+    assert "load_in_8bit" not in _generation_settings(CFG)
+    assert _generation_settings({**CFG, "load_in_8bit": True})["load_in_8bit"] is True

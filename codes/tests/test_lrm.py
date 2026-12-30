@@ -1,11 +1,14 @@
 import numpy as np
+import pandas as pd
 import pytest
 
 from adaptive_sampling import adaptive_density, sd_trajectory, stopping_point
 from answer_density import answer_kernel, answer_semantic_density, sample_weights, vote_share
 from conftest import one_hot_nli, random_nli
 from embedding_density import embedding_kernel, embedding_sq_distances
+from lrm_data import load_lrm_dataset
 from lrm_pipeline import compute_lrm_scores, evaluate_lrm, unique_answers
+from lrm_studies import paired_differences, rouge_thresholds
 from nli import CONTRADICTION, ENTAILMENT
 from reasoning import (answer_key, extract_final_answer, find_boxed, gsm8k_correct, parse_number,
                        split_reasoning)
@@ -46,6 +49,13 @@ def test_answer_keys_and_numeric_correctness():
     assert answer_key("The Beatles!", "trivia_qa") == "beatles"
     assert parse_number("$3/4") == 0.75
     assert gsm8k_correct("18.00", "18") and not gsm8k_correct("17", "18") and not gsm8k_correct("", "18")
+
+
+def test_math_expressions_are_not_read_as_their_last_number():
+    assert not gsm8k_correct("\\frac{3}{4}", "4") and not gsm8k_correct("2\\sqrt{3}", "3")
+    assert answer_key("\\frac{3}{4}", "math5") != answer_key("4", "math5")
+    assert answer_key("1{,}200", "math5") == "1200"
+    assert extract_final_answer("</think>So the total is 18.", "math5")[0] == "18"
 
 
 # --------------------------------------------------------------------------- #
@@ -129,7 +139,8 @@ def test_lrm_scores_and_evaluation():
     nli = {r["id"]: random_nli(len(unique_answers(r)[0]), rng) for r in records}
     nli_outputs = {r["id"]: random_nli(3, rng) for r in records}
     embeddings = {r["id"]: np.eye(len(unique_answers(r)[0])) for r in records}
-    scores = compute_lrm_scores(CFG, records, nli, nli_outputs, embeddings)
+    scores = compute_lrm_scores(CFG, records, nli, nli_outputs, embeddings, nli_outputs_end=nli_outputs)
+    np.testing.assert_allclose(scores["sd_output_end"], scores["sd_output"])  # same NLI, same score
 
     assert len(scores) == 2 + 3
     assert scores["correct"].tolist() == [1, 0, 0, 1, 0]
@@ -140,3 +151,25 @@ def test_lrm_scores_and_evaluation():
         assert scores[column].between(0, 1).all()
     table = evaluate_lrm(scores, ["sd_answer", "vote"])
     assert set(table["method"]) == {"sd_answer", "vote"} and table["n"].tolist() == [5, 5]
+
+
+def test_sciq_questions_leave_out_the_few_shot_examples_of_part_1(tmp_path):
+    (tmp_path / "data").mkdir()
+    blocks = [f"question {i}?\nanswer {i}" for i in range(30)]
+    (tmp_path / "data" / "litcab_sciq_test.txt").write_text("\n\n".join(blocks) + "\n", encoding="utf-8")
+    cfg = {"n_few_shot": 10, "dataset_source": "litcab", "cache_dir": str(tmp_path),
+           "data_seed": 10, "n_questions": None}
+    questions = load_lrm_dataset("sciq", cfg)
+    assert sorted(q["id"] for q in questions) == sorted(f"sciq-{i}" for i in range(10, 30))
+    assert load_lrm_dataset("sciq", {**cfg, "n_questions": 5}) == questions[:5]
+
+
+def test_threshold_study_and_paired_differences():
+    scores = pd.DataFrame({"question_id": [1, 2, 3, 4], "dataset": "d", "model": "m", "is_first": True,
+                           "correct": [1, 1, 0, 0], "rouge_l": [1.0, 0.4, 0.2, 0.0],
+                           "sd_answer": [0.9, 0.8, 0.2, 0.1],
+                           "vote": [0.1, 0.2, 0.8, 0.9]})
+    table = rouge_thresholds(scores, thresholds=(0.1, 0.5), methods=["sd_answer"])
+    assert list(table["accuracy"]) == [0.75, 0.25]
+    gap = paired_differences(scores, methods=["sd_answer", "vote"], n_boot=50)
+    assert list(gap["method"]) == ["vote"] and gap["difference"][0] == 1.0

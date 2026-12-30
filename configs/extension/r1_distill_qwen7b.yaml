@@ -1,11 +1,12 @@
 # Part 2: Semantic Density on a Large Reasoning Model, DeepSeek-R1-Distill-Qwen-7B
-# (~15 GB in bfloat16; r1_distill_qwen1.5b_cpu.yaml is the small version).
+# (~15 GB in bfloat16, ~8 GB in 8-bit; r1_distill_qwen1.5b_cpu.yaml is the small version).
 # Every key of configs/base.yaml not set here keeps its value (NLI model, T = 0.1
 # for the weights, ROUGE-L threshold, seeds...).
 model_name: deepseek-ai/DeepSeek-R1-Distill-Qwen-7B
 short_name: r1-distill-7b
-dtype: bfloat16
-datasets: [gsm8k, trivia_qa]
+dtype: float16
+load_in_8bit: true               # 16 GB GPU
+datasets: [trivia_qa, sciq]
 n_questions: 200                 # first 200 questions of the seeded shuffle
 
 # Diverse beam search is too expensive with long traces: temperature sampling with

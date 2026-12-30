@@ -20,7 +20,7 @@ from __future__ import annotations
 import gc
 
 import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 from transformers.generation.utils import GenerationMixin
 
 # Strings whose first token cannot be generated (list of the original code).
@@ -32,15 +32,23 @@ DTYPES = {"float16": torch.float16, "bfloat16": torch.bfloat16, "float32": torch
 _loaded: dict = {}
 
 
-def load_llm(model_name: str, dtype: str = "float16", device: str = "cuda"):
-    """Return (model, tokenizer), loading them only if another model is in memory."""
-    key = (model_name, dtype, device)
+def load_llm(model_name: str, dtype: str = "float16", device: str = "cuda", load_in_8bit: bool = False):
+    """Return (model, tokenizer), loading them only if another model is in memory.
+
+    load_in_8bit quantizes the weights with bitsandbytes (GPU only), so that a 7B
+    model fits on a 16 GB GPU; dtype then applies to the other tensors.
+    """
+    key = (model_name, dtype, device, load_in_8bit)
     if key not in _loaded:
         unload_llm()
         tokenizer = AutoTokenizer.from_pretrained(model_name)
         if tokenizer.pad_token_id is None:
             tokenizer.pad_token = tokenizer.eos_token
-        if device == "auto":  # split a large model over several GPUs (needs accelerate)
+        if load_in_8bit:  # bitsandbytes places the weights itself, they cannot be moved afterwards
+            model = AutoModelForCausalLM.from_pretrained(
+                model_name, dtype=DTYPES[dtype], quantization_config=BitsAndBytesConfig(load_in_8bit=True),
+                device_map="auto" if device == "auto" else {"": device})
+        elif device == "auto":  # split a large model over several GPUs (needs accelerate)
             model = AutoModelForCausalLM.from_pretrained(model_name, dtype=DTYPES[dtype], device_map="auto")
         else:
             model = AutoModelForCausalLM.from_pretrained(model_name, dtype=DTYPES[dtype]).to(device)

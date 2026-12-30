@@ -1,44 +1,47 @@
 % =============================================================================
-% main.tex — Project report
-% Build: cd report && latexmk -pdf main.tex
-% Sections live in sections/. Figures are produced by the notebooks in results/
-% and saved to results/figs/ (included directly from there).
+% main.tex — Rapport du projet
+% Compilation : cd report && latexmk -pdf main.tex
+% Les sections sont dans sections/. Les figures viennent des notebooks de results/
+% (results/figs/) ou de codes/make_figures.py (figures/, légendes en français).
 % =============================================================================
 \documentclass[11pt,a4paper]{article}
 
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage[english]{babel}
+\usepackage{lmodern}
+\usepackage[french]{babel}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{booktabs}
+\usepackage[font=small,skip=5pt]{caption}
 \usepackage{hyperref}
 \usepackage[margin=2.5cm]{geometry}
 
-\graphicspath{{../results/figs/}}
+\graphicspath{{figures/}{../results/figs/}}
 
-\title{Semantic Density: Reimplementation and Extension to Large Reasoning Models}
-\author{Aymane Chaoui ADIB, Daniel ...}
+\title{Semantic Density : réimplémentation et extension\\aux modèles de raisonnement}
+\author{Aymane Chaoui ADIB, Bastien JACQUES}
 \date{\today}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-% TODO: abstract (goal, method, main results, LRM extension)
+% TODO : résumé (objectif, méthode, principaux résultats, extension aux LRM)
 \end{abstract}
 
 \input{sections/01_introduction}
 \input{sections/02_method}
-% --- Part 1: reimplementation ---
+% --- Partie 1 : réimplémentation ---
 \input{sections/03_reimplementation}
 \input{sections/04_experiments}
 \input{sections/05_sensitivity}
-% --- Part 2: extension ---
+% --- Partie 2 : extension ---
 \input{sections/06_extension_lrm}
 \input{sections/07_conclusion}
 
 \bibliographystyle{plain}
-\bibliography{references}
+% arXiv:XXXX sans espace avant le deux-points
+{\NoAutoSpacing\bibliography{references}}
 
 \end{document}
