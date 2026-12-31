@@ -1,8 +1,463 @@
 \section{Réimplémentation}
 \label{sec:reimplementation}
-% TODO :
-% - Chaîne : génération -> NLI -> scores -> évaluation (schéma), code dans codes/.
-% - Choix d'implémentation et différences avec le papier (dédoublonnage, cible exclue ou non, NLI bidirectionnelle...).
-% - Méthodes comparées : SE, PE, NE, NL, Deg (P(True) optionnel).
-% - Critère de correction (ROUGE-L > 0.3), métriques (AUROC, AUPR), reproductibilité (graines, configs).
-% - Coût de calcul (nombre d'appels NLI, temps GPU).
+
+\subsection{Protocole expérimental}
+
+Notre réimplémentation est organisée en quatre étapes :
+la génération des réponses et le calcul de la vraisemblances,
+l'estimation des relations sémantiques par NLI, le calcul
+des scores de confiance, puis l'évaluation de leur efficacité.
+Les différentes étapes sont implémentées en Python dans
+le dossier \texttt{codes/}.
+
+\[
+\boxed{\text{Générations}}
+\longrightarrow
+\boxed{\text{NLI}}
+\longrightarrow
+\boxed{\text{Scores}}
+\longrightarrow
+\boxed{\text{Évaluation}}
+\]
+
+\paragraph{Modèles et jeux de données.}
+Notre implémentation permet d'évaluer différentes familles
+de modèles autorégressifs, notamment Llama, Mistral et Qwen.
+Nous considérons trois tâches de questions-réponses ouvertes :
+TriviaQA \cite{joshi2017triviaqa},
+SciQ \cite{welbl2017sciq} et Natural Questions (NQ-open).
+
+En raison des ressources de calcul disponibles, une première
+validation expérimentale est réalisée sur Qwen2.5-0.5B-Instruct
+(section~\ref{sec:experiences}).
+
+\begin{table}[htbp]
+    \centering
+    \caption{Nombre de questions évaluées dans le protocole
+    de référence de \cite{qiu2024semantic}.}
+    \label{tab:datasets}
+    \begin{tabular}{lrl}
+        \toprule
+        Jeu de données & Taille & Nature des questions \\
+        \midrule
+        TriviaQA & 1705 & Culture générale \\
+        SciQ & 990 & Connaissances scientifiques \\
+        NQ-open & 1800 & Questions factuelles \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Le nombre de questions effectivement évaluées est configurable
+afin d'adapter le protocole aux ressources de calcul disponibles.
+Les expériences à échelle réduite sur CPU utilisent
+30 questions par jeu de données.
+
+Pour chaque jeu de données, nous utilisons un prompt
+contenant dix exemples de questions-réponses,
+suivant le protocole de \cite{kuhn2023semantic}.
+Les exemples utilisés pour construire le prompt sont
+évidemment distincts des questions utilisées pour l'évaluation.
+
+\paragraph{Génération des réponses.}
+Nous utilisons par défaut le \textit{diverse beam search}
+avec dix faisceaux répartis en dix groupes et une
+pénalité de diversité égale à $1$.
+Contrairement à une recherche en faisceaux classique,
+cette stratégie encourage l'exploration de plusieurs
+formulations en pénalisant les répétitions entre groupes.
+
+Chaque génération est limitée à 32 nouveaux tokens.
+Les continuations superflues sont ensuite supprimées,
+notamment lorsque le modèle commence à générer
+une nouvelle question.
+
+Après nettoyage, on écarte les réponses vides et les doublons.
+Ainsi, bien que dix générations soient demandées,
+le nombre $M$ de réponses distinctes utilisées dans
+l'estimation peut être inférieur à dix.
+
+\subsection{Calcul des vraisemblances et des similarités}
+
+\paragraph{Température des probabilités.}
+Les vraisemblances sont recalculées sur les réponses
+nettoyées, indépendamment des scores utilisés par
+le beam search.
+
+À chaque position $t$, le modèle produit un vecteur de logits
+$z_t\in\mathbb{R}^{|\mathcal V|}$, où $\mathcal V$ désigne
+son vocabulaire.
+La distribution de probabilité à température $T>0$ est définie par
+\[
+p_T(y_t\mid x,y_{<t})
+=
+\frac{\exp(z_{t,y_t}/T)}
+{\sum_{k\in\mathcal V}\exp(z_{t,k}/T)}.
+\]
+
+La log-vraisemblance normalisée d'une réponse
+$y_i$ de longueur $L_i$ s'écrit alors
+\[
+\ell_i(T)
+=
+\frac{1}{L_i}
+\sum_{t=1}^{L_i}
+\log p_T(y_{i,t}\mid x,y_{i,<t}).
+\]
+
+En reprenant les notations de la section~\ref{sec:methode},
+les poids non normalisés s'écrivent
+\[
+w_i(T)=\exp(\ell_i(T)),
+\]
+et les poids normalisés sont
+\[
+\alpha_i(T)=\frac{w_i(T)}{\sum_jw_j(T)}.
+\]
+
+Conformément au paramétrage de l'article, nous utilisons
+$T=0.1$ pour les poids de SD et $T=1$ pour les méthodes
+concurrentes fondées sur les vraisemblances.
+
+Une température inférieure à $1$ accentue les rapports
+de vraisemblance entre les tokens. En effet,
+\[
+\log\frac{p_T(a)}{p_T(b)}
+=
+\frac{z_{t,a}-z_{t,b}}{T}.
+\]
+La distribution obtenue est ainsi davantage concentrée
+sur les tokens de logits élevés.
+
+Attention, cette température n'est pas la température
+utilisée lors d'une génération par échantillonnage.
+La première modifie les poids attribués aux réponses
+existantes, tandis que la seconde modifie la distribution
+dont sont issues les générations.
+
+\paragraph{Comparaisons sémantiques.}
+Nous utilisons par défaut DeBERTa-large-MNLI,
+fondé sur l'architecture DeBERTa
+\cite{he2021deberta}.
+Chaque réponse est précédée de la question afin que
+la relation sémantique soit évaluée conditionnellement
+au contexte $x$.
+
+Pour chaque paire ordonnée $(y_i,y_j)$, le modèle
+fournit un vecteur de probabilités
+\[
+P_{ij}
+=
+\bigl(
+p_c(y_i,y_j\mid x),
+p_n(y_i,y_j\mid x),
+p_e(y_i,y_j\mid x)
+\bigr).
+\]
+
+Les prédictions directionnelles sont ensuite
+symétrisées :
+\[
+\overline{P}_{ij}
+=
+\frac{P_{ij}+P_{ji}}{2}.
+\]
+
+On construit ainsi la matrice de similarité
+$K\in[0,1]^{M\times M}$ définie par
+\[
+K_{ij}
+=
+\overline p_{e,ij}
++\frac12\overline p_{n,ij}.
+\]
+
+Le calcul de Semantic Density pour l'ensemble des
+réponses à une question se réduit alors à une
+opération matricielle :
+\[
+\begin{pmatrix}
+\mathrm{SD}(y_1\mid x)\\
+\vdots\\
+\mathrm{SD}(y_M\mid x)
+\end{pmatrix}
+=
+K\alpha,
+\]
+où $\alpha=(\alpha_1,\ldots,\alpha_M)^\top$
+désigne le vecteur des poids normalisés à la température
+de pondération considérée.
+
+Chaque réponse joue simultanément le rôle de cible
+et de référence. Les termes diagonaux sont conservés
+et évalués par le modèle NLI, sans imposer
+artificiellement $K_{ii}=1$.
+
+Le score d'une réponse se décompose donc en
+\[
+\mathrm{SD}(y_i\mid x)
+=
+\alpha_i K_{ii}
++
+\sum_{j\neq i}\alpha_jK_{ij}.
+\]
+
+Le premier terme correspond à la contribution
+d'auto-similarité de la réponse cible. Son importance
+augmente notamment lorsque son poids $\alpha_i$ est élevé.
+
+\subsection{Méthodes de comparaison}
+
+Nous comparons Semantic Density aux principales
+méthodes étudiées dans \cite{qiu2024semantic}.
+On note dans la suite
+\[
+s_i=\log p(y_i\mid x),
+\qquad
+\ell_i=\ell_i(1)=\frac{s_i}{L_i},
+\]
+les log-vraisemblances brutes et normalisées,
+calculées à température $T=1$.
+
+Les scores de vraisemblance et de similarité sont des
+indicateurs de confiance, tandis que les entropies représentent
+des indicateurs d'incertitude. Pour rendre les méthodes
+comparables, nous opposons les scores d'entropie lors de
+l'évaluation, de sorte qu'une valeur élevée corresponde
+toujours à une confiance élevée.
+
+\paragraph{Vraisemblance normalisée (NL).}
+La méthode \textit{Normalized Likelihood} attribue
+à chaque réponse le score
+\[
+\mathrm{NL}(y_i\mid x)=\ell_i.
+\]
+
+C'est la façon la plus naturelle de faire en se fiant
+uniquement sur les probabilités.
+
+\paragraph{Entropies prédictive et normalisée (PE, NE).}
+L'entropie prédictive et sa variante normalisée
+sont estimées respectivement par
+\[
+\widehat{\mathrm{PE}}(x)
+=
+-\frac{1}{M}\sum_{i=1}^{M}s_i,
+\qquad
+\widehat{\mathrm{NE}}(x)
+=
+-\frac{1}{M}\sum_{i=1}^{M}\ell_i.
+\]
+
+Ces scores caractérisent l'incertitude globale du
+modèle pour une question donnée.
+Ils attribuent donc la même valeur à toutes les
+réponses associées à cette question.
+
+\paragraph{Entropie sémantique (SE).}
+Nous regroupons les réponses en classes sémantiques
+$\mathcal{C}_1,\ldots,\mathcal{C}_J$ à partir des
+prédictions du modèle NLI.
+
+En notant
+\[
+\widehat r_{ij}
+=
+\operatorname*{argmax}_{k\in\{e,n,c\}}
+p_k(y_i,y_j\mid x),
+\]
+la classe prédite par le modèle NLI, la règle de regroupement
+utilisée par défaut autorise la fusion lorsque
+\[
+\widehat r_{ij}\neq c
+\qquad\text{et}\qquad
+\widehat r_{ji}\neq c.
+\]
+
+Une règle alternative, plus restrictive, exige une
+implication prédite dans les deux directions :
+\[
+\widehat r_{ij}=e
+\qquad\text{et}\qquad
+\widehat r_{ji}=e.
+\]
+
+C'est une méthode très proche de SD.
+
+La méthode repose sur :
+\[
+\widehat{\mathrm{SE}}(x)
+=
+-\frac{1}{J}
+\sum_{k=1}^{J}
+\log\left(
+\sum_{i:y_i\in\mathcal{C}_k}\exp(\ell_i)
+\right).
+\]
+
+Il convient de distinguer cet estimateur numérique de
+l'entropie de Shannon présentée dans la
+section~\ref{sec:methode}.
+
+
+Un problème est que la partition obtenue peut dépendre
+de l'ordre de parcours des réponses pour créer les classes.
+Cette difficulté est absente du calcul de SD, qui exploite
+directement les similarités entre paires, sans construire
+de partition.
+
+\paragraph{Degré de similarité (Deg).}
+La méthode Deg, issue des approches par graphes
+de similarité sémantique
+\cite{lin2023generating}, utilise la probabilité
+d'implication comme mesure de proximité :
+\[
+\mathrm{Deg}(y_i\mid x)
+=
+\frac{1}{M}
+\sum_{j=1}^{M}\overline p_{e,ij}.
+\]
+
+La comparaison avec SD est particulièrement
+intéressante puisque les deux méthodes attribuent
+un score à chaque réponse à partir de comparaisons
+sémantiques. Elles diffèrent principalement par
+la pondération des références et par la prise en
+compte de la neutralité.
+
+\subsection{Critère de correction et métriques}
+
+\paragraph{Évaluation de la correction.}
+Suivant le protocole de \cite{kuhn2023semantic}
+et \cite{qiu2024semantic}, nous utilisons ROUGE-L
+pour comparer les réponses générées aux réponses
+attendues du jeu de données.
+
+Cette métrique repose sur la longueur de la plus
+longue sous-séquence commune entre deux textes.
+Pour une réponse $y$ et une référence $a$, si
+$m$ et $n$ désignent leurs longueurs après
+tokenisation et $l$ la longueur de leur plus longue
+sous-séquence commune, le score s'écrit
+\[
+\mathrm{ROUGE\text{-}L}(y,a)
+=
+\frac{2l}{m+n}.
+\]
+
+
+Lorsqu'il existe plusieurs réponses acceptées
+$\mathcal{A}(x)$, nous retenons le meilleur score.
+
+Le label de correction associé à une réponse $y$ est défini par
+\[
+c(y,x)=
+\mathbf{1}_{\left\{
+\max_{a\in\mathcal A(x)}
+\mathrm{ROUGE\text{-}L}(y,a)>0.3
+\right\}}.
+\]
+
+Ce critère est simple mais comme on l'a vu il ne constitue
+qu'une approximation de la correction sémantique.
+Une paraphrase parfaitement correcte peut obtenir
+un score très faible, alors qu'une réponse incorrecte
+peut partager une partie importante de son vocabulaire
+avec la référence.
+
+Les performances mesurées dépendent donc à la fois
+de la qualité des scores de confiance et de la pertinence
+de ce critère de correction, il y a une double incertitude
+ce qui fait qu'il faut touours être attentif dans l'analyse
+des résultats au critère de correction.
+
+\paragraph{AUROC et AUPR.}
+On évalue la capacité des différentes méthodes à séparer
+les réponses correctes des réponses incorrectes deux par deux.
+
+Pour un score de confiance $S$, l'AUROC admet
+l'interprétation probabiliste suivante :
+\[
+\mathrm{AUROC}(S)
+=
+\mathbb{P}\bigl(S(Y^+)>S(Y^-)\bigr)
++
+\frac12
+\mathbb{P}\bigl(S(Y^+)=S(Y^-)\bigr),
+\]
+où $Y^+$ et $Y^-$ désignent respectivement une
+réponse correcte et une réponse incorrecte,
+tirées indépendamment dans leurs populations
+respectives.
+
+L'AUROC mesure ainsi la qualité du classement induit
+par le score, indépendamment du choix d'un seuil de
+décision. (ce qui peut poser des problèmes de calibrage
+par ailleurs)
+
+Nous considérons également l'AUPR, qui est la moyenne
+des précisions moyennes obtenues lorsque les réponses
+correctes, puis les réponses incorrectes, sont considérées
+comme positives :
+\[
+\mathrm{AUPR}(S,c)
+=
+\frac12\left(
+\mathrm{AP}(S,c)
++
+\mathrm{AP}(-S,1-c)
+\right).
+\]
+
+Dans le protocole principal, chaque réponse
+textuellement distincte est évaluée une seule fois.
+Les questions possédant davantage de réponses
+distinctes contribuent donc davantage aux métriques
+globales.
+
+Enfin, ces deux métriques ont besoin de la présence
+de réponses correctes et incorrectes.
+Elles ne sont pas définies, dans notre protocole,
+lorsqu'une seule des deux classes est observée.
+
+\subsection{Coût de calcul et reproductibilité}
+
+Le coût de Semantic Density provient principalement
+de la génération des réponses et des inférences
+du modèle NLI.
+
+Pour une question possédant $M$ réponses distinctes,
+la comparaison de toutes les réponses nécessite
+$M^2$ prédictions NLI directionnelles.
+
+Le coût de cette étape est donc quadratique en $M$,
+bien que les prédictions puissent être regroupées
+en lots sur GPU.
+Le calcul matriciel final est négligeable en comparaison.
+
+Afin de limiter le coût des études expérimentales,
+nous sauvegardons séparément les générations,
+leurs log-vraisemblances et les matrices de
+probabilités NLI.
+
+Cette mise en cache permet notamment de modifier
+l'estimateur de densité, le nombre de références
+ou la température de pondération sans relancer
+l'ensemble des générations, lorsque les données
+nécessaires sont déjà disponibles.
+
+Les paramètres expérimentaux sont centralisés
+dans des fichiers de configuration YAML, tandis
+que les graines aléatoires de Python, NumPy et
+PyTorch sont fixées à $10$ dans la configuration
+par défaut.
+
+La précision numérique des paramètres est configurable.
+Les expériences à échelle réduite sur CPU utilisent
+la précision float32, tandis que les configurations
+destinées aux modèles de plus grande taille prévoient
+une précision float16 ou une quantification sur 8 bits,
+afin de limiter leur occupation mémoire.
+
+Ces différences de précision numérique, de modèles
+et de ressources de calcul doivent être prises en compte
+lors de la comparaison avec les résultats de l'article.

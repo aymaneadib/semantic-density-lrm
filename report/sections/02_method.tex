@@ -9,3 +9,305 @@
 % - Question : pourquoi une densité mesure-t-elle la confiance ? Sous quelles hypothèses ?
 %   (NLI fiable, références représentatives de p(y|x), probabilités de tokens calibrées...)
 % - Liens et différences avec l'entropie sémantique.
+\subsection{Passage de la représentation lexicale à la représentation sémantique}
+
+Le constat initial est que l'incertitude d'un modèle de langage
+quant à la correction de ses réponses ne peut pas être directement
+déduite de la dispersion de sa distribution sur les séquences de
+tokens. En effet, plusieurs réponses lexicalement différentes
+peuvent exprimer la même information. Une distribution peut ainsi
+être fortement concentrée dans l'espace des significations, tout
+en étant dispersée dans l'espace des séquences de tokens, lorsqu'il
+existe de nombreuses formulations sémantiquement équivalentes.
+
+La méthode présentée ici, Semantic Density (SD) proposée par 
+\cite{qiu2024semantic} repose sur cette distinction. 
+Elle cherche à mesurer la concentration des réponses possibles
+au voisinage sémantique d'une réponse cible $y^*$,
+conditionnellement à une question $x$.
+
+\subsection{Construction de l'espace sémantique}
+
+Les auteurs introduisent une représentation théorique $v = E(y \mid x)$ 
+associant à chaque réponse $y$ une représentation vectorielle
+dans un espace euclidien, conditionnellement à la question $x$, 
+telle que $\|v\| = 1/2$. Trois relations sémantiques idéales sont distinguées :
+\[
+\|v_i-v_j\|^2 =
+\begin{cases}
+0 &\text{si les réponses sont équivalentes,}\\
+1/2 &\text{si elles sont sans rapport,}\\
+1 &\text{si elles sont contradictoires}.
+\end{cases}
+\]
+
+Ces trois situations correspondent respectivement à des vecteurs identiques, 
+orthogonaux et opposés. La normalisation des vecteurs garantit que la distance 
+maximale est égale à $1$.
+
+Cette représentation n'est pas construite explicitement.
+Les auteurs utilisent à la place un modèle de Natural Language
+Inference (NLI), qui associe à une paire ordonnée de textes
+des probabilités d'implication, de neutralité et de contradiction,
+notées respectivement $p_e$, $p_n$ et $p_c$, avec
+$p_e+p_n+p_c=1$.
+
+Ces trois classes sont utilisées comme des approximations des
+relations sémantiques idéales introduites précédemment.
+En particulier, une implication directionnelle ne constitue
+pas nécessairement une équivalence sémantique.
+
+On introduit une variable aléatoire représentant
+la relation sémantique entre les deux réponses, dont les
+probabilités sont estimées par le modèle NLI.
+On obtient alors en prenant l'espérance la distance carrée:
+\begin{align*}
+d^2(y_i,y_j) &= \mathbb{E}\big[\|v_i-v_j\|^2\big]\\
+&= 0 \cdot p_e + \frac{1}{2}p_n + 1 \cdot p_c\\
+&= p_c + \frac{1}{2}p_n.
+\end{align*}
+
+La NLI étant directionnelle (elles mesurent une implication dans un seul sens),
+ les probabilités sont moyennées sur les deux orientations de la paire afin 
+ d'obtenir une dissimilarité symétrique.
+
+\paragraph{Limite de l'interprétation géométrique.}
+Les propriétés imposées à l'espace sémantique ne peuvent
+pas être satisfaites pour toute configuration de réponses.
+Par exemple, trois réponses deux à deux contradictoires
+devraient être représentées par trois vecteurs deux à deux
+opposés, ce qui est impossible pour des vecteurs non nuls.
+
+De plus, les dissimilarités estimées à partir des probabilités
+du NLI ne garantissent pas l'existence d'une représentation
+euclidienne cohérente. L'espace sémantique constitue donc
+avant tout une interprétation géométrique de la méthode,
+dont l'application numérique repose uniquement sur des
+comparaisons entre paires de réponses.
+
+\subsection{Estimation de la densité sémantique}
+
+Soit $\{y_1,\ldots,y_M\}$ un ensemble de réponses de référence
+distinctes générées par le modèle pour une même question $x$.
+La méthode s'inspire de l'estimation de densité par noyau
+(\textit{Kernel Density Estimation}).
+
+Une première approche consiste à utiliser les fréquences
+empiriques des réponses générées. En notant $n_i$ le nombre
+d'occurrences de la réponse distincte $y_i$, on obtient
+\[
+\widehat S(y^*\mid x)
+=
+\sum_{i=1}^{M}
+\frac{n_i}{\sum_{j=1}^{M}n_j}
+K(v^*-v_i),
+\]
+où $v^*=E(y^*\mid x)$.
+
+L'estimation des fréquences peut cependant nécessiter un nombre
+important de générations. Contrairement au cadre classique de
+l'estimation non paramétrique de densité, nous disposons ici
+d'une information supplémentaire : les probabilités des tokens
+fournies par le LLM. Les auteurs proposent donc de pondérer les
+réponses distinctes par leur vraisemblance plutôt que par leur
+fréquence empirique.
+
+Les auteurs utilisent une version du noyau d'Epanechnikov
+sans constante de normalisation et de rayon unitaire :
+\[
+K(v)=\max\left(0,1-\|v\|_2^2\right).
+\]
+
+La constante de normalisation du noyau d'Epanechnikov classique
+dépend de la dimension de l'espace ambiant. Sa suppression permet
+d'obtenir une similarité à valeurs dans $[0,1]$, indépendamment
+de cette dimension. En contrepartie, le score obtenu ne constitue
+plus une densité de probabilité normalisée au sens usuel de
+l'estimation non paramétrique.
+
+Puisque $\widehat d^{\,2}(y^*,y_i)\in[0,1]$, on définit
+l'approximation du noyau géométrique par
+\begin{align*}
+\widehat K(y^*,y_i\mid x)
+&=1-\widehat d^{\,2}(y^*,y_i)\\
+&=1-\overline p_c-\frac12\overline p_n\\
+&=\overline p_e+\frac12\overline p_n,
+\end{align*}
+où les probabilités sont évaluées en comparant $y^*$ et $y_i$
+conditionnellement à $x$.
+
+Dans la suite, nous noterons simplement $K(y^*,y_i)$
+cette similarité estimée par le NLI.
+
+Une réponse de référence contribue ainsi fortement à la densité
+lorsqu'elle implique la réponse cible, partiellement lorsqu'elle
+est neutre, et faiblement lorsqu'elle la contredit.
+
+\paragraph{Pondération des réponses.}
+Toutes les réponses de référence ne sont pas considérées comme
+également représentatives de la distribution du modèle,
+notamment en raison de leur taille.
+
+Pour un LLM autorégressif, la probabilité d'une séquence
+$y_i=(y_{i,1},\ldots,y_{i,L_i})$ s'écrit :
+\[
+p(y_i\mid x)
+=
+\prod_{t=1}^{L_i}
+p(y_{i,t}\mid x,y_{i,<t}).
+\]
+
+Afin de limiter le biais en faveur des séquences courtes
+les auteurs utilisent la moyenne géométrique des probabilités
+des tokens :
+\[
+w_i=p(y_i\mid x)^{1/L_i}
+=
+\exp\left(
+\frac{1}{L_i}
+\sum_{t=1}^{L_i}
+\log p(y_{i,t}\mid x,y_{i,<t})
+\right).
+\]
+
+La densité sémantique de la réponse cible est alors définie par :
+\begin{equation}
+\mathrm{SD}(y^*\mid x)
+=
+\frac{\displaystyle\sum_{i=1}^{M}w_iK(y^*,y_i)}
+     {\displaystyle\sum_{i=1}^{M}w_i}.
+\label{eq:semantic_density}
+\end{equation}
+
+Cette pondération permet de tenir compte des préférences du
+modèle au sein de l'ensemble des réponses générées, contrairement
+à une simple moyenne uniforme des similarités. Ca n'est
+cependant pas une masse de probabilité des réponses à proporement
+parler, du fait notamment de la normalisation par leur longueur.
+
+\subsection{Interprétation et propriétés de l'estimateur}
+
+En introduisant les poids normalisés
+$\alpha_i=w_i/\sum_j w_j$, on peut réécrire
+l'équation~\eqref{eq:semantic_density} sous la forme :
+\[
+\mathrm{SD}(y^*\mid x)
+=
+1-\sum_{i=1}^{M}\alpha_i
+\widehat d^{\,2}(y^*,y_i).
+\]
+
+Puisque les probabilités NLI sont positives et somment à $1$,
+on a
+\[
+0\leq K(y^*,y_i)
+=\overline p_e+\frac12\overline p_n
+\leq 1.
+\]
+De plus, les poids normalisés $\alpha_i$ sont positifs
+et satisfont $\sum_i\alpha_i=1$.
+
+La SD étant une combinaison convexe des similarités
+sémantiques, elle appartient nécessairement à $[0,1]$,
+indépendamment de l'existence d'une représentation
+euclidienne explicite.
+
+Le score mesure la proximité sémantique moyenne pondérée de
+la réponse cible avec les autres générations (elle-même comprise,
+on pourrait prendre le choix d'enlever du calcul la réponse cible).
+
+Dans le cadre géométrique idéal, en notant
+$\bar v=\sum_i\alpha_i v_i$ le barycentre pondéré des réponses,
+on dispose de l'identité :
+\[
+\sum_i\alpha_i\|v^*-v_i\|_2^2
+=
+\|v^*-\bar v\|_2^2
++
+\sum_i\alpha_i\|v_i-\bar v\|_2^2.
+\]
+
+La densité sémantique fait ainsi intervenir deux composantes :
+la proximité de la réponse cible au centre de la distribution
+et la dispersion globale des réponses autour de ce centre.
+Cette interprétation n'est toutefois valable que sous l'hypothèse
+d'une représentation euclidienne cohérente ce qui est contestable
+comme on l'a déjà montré.
+
+\paragraph{De la densité à la confiance.}
+L'hypothèse centrale de la méthode est que plus un modèle
+maîtrise une information et plus il tend à produire des réponses
+sémantiquement cohérentes, indépendamment de leur formulation.
+À l'inverse, lorsque le modèle hésite entre plusieurs informations
+incompatibles, on pourrait intuiter que les générations sont
+davantage dispersées dans l'espace sémantique.
+
+Cette interprétation suppose néanmoins :
+\begin{itemize}
+    \item que le modèle NLI distingue parfaitement
+    (ou a minima correctement) les relations sémantiques
+    entre les réponses
+    \item que les générations de référence explorent suffisamment
+    la distribution des réponses possibles
+\end{itemize}
+
+Une densité élevée ne garantit donc pas la véracité d'une réponse.
+Un modèle peut reproduire systématiquement une information
+erronée sous différentes formulations et obtenir malgré tout
+un score proche de $1$.
+
+La SD mesure ainsi une forme de cohérence interne du modèle.
+Elle peut être corrélée à la correction des réponses sans
+constituer pour autant une probabilité calibrée de correction.
+
+\subsection{Comparaison avec l'entropie sémantique}
+
+L'entropie sémantique (SE), introduite par
+\cite{kuhn2023semantic} et étudiée pour la détection des
+hallucinations dans \cite{farquhar2024detecting},
+repose également sur l'invariance sémantique des réponses.
+
+Elle consiste à partitionner l'espace des réponses en classes
+d'équivalence sémantique $\mathcal{C}_1,\ldots,\mathcal{C}_J$.
+
+L'entropie de la distribution induite sur ces classes s'écrit :
+\[
+H_{\mathrm{sem}}(x)
+=
+-\sum_{k=1}^{J}p(\mathcal{C}_k\mid x)
+\log p(\mathcal{C}_k\mid x),
+\]
+où
+\[
+p(\mathcal{C}_k\mid x)
+=
+\sum_{y\in\mathcal{C}_k}p(y\mid x).
+\]
+
+On remarque que celà dépend uniquement de la distribution
+des classes sémantiques.
+Deux différences principales distinguent les approches.
+
+\begin{itemize}
+    \item \textbf{Nature de la comparaison sémantique.}
+    La SE repose sur une partition discrète des réponses,
+    tandis que la SD exploite directement les probabilités
+    fournies par le modèle NLI. Elle conserve ainsi une
+    information graduelle sur leur proximité sémantique
+    et non une appartenance ``binaire'' à une classe.
+
+    \item \textbf{Granularité du score.}
+    La SE fournit une mesure d'incertitude globale associée
+    à une question $x$. La SD attribue au contraire un score
+    spécifique à chaque réponse $y^*$. Elle permet donc de
+    distinguer, pour une même question, une réponse isolée
+    d'une réponse appartenant à une région de forte densité.
+\end{itemize}
+
+Cette dernière propriété est particulièrement intéressante
+lorsque plusieurs générations sont disponibles et que
+l'objectif est non seulement de détecter les questions
+pour lesquelles le modèle est incertain, mais également
+d'identifier les réponses les plus fiables.
+
+
