@@ -18,11 +18,8 @@ An example is a dict {"id": str, "question": str, "answers": list[str]}, where
 """
 
 from __future__ import annotations
-
 import urllib.request
-
 from datasets import Dataset, load_dataset
-
 from config import resolve_path
 
 DATASETS = ("trivia_qa", "sciq", "nq_open")

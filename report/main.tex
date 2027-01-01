@@ -1,34 +1,99 @@
 % =============================================================================
-% main.tex — Rapport du projet
+% main.tex — Rapport du projet, au format JMLR
 % Compilation : cd report && latexmk -pdf main.tex
-% Les sections sont dans sections/. Les figures viennent des notebooks de results/
-% (results/figs/) ou de codes/make_figures.py (figures/, légendes en français).
+% Les sections sont dans sections/. Les figures (figures/) viennent de
+% codes/make_figures.py, les tableaux de results/tables/.
+% Mise en page : template.pdf, avec le style officiel jmlr2e.sty
+% (https://github.com/JmlrOrg/jmlr-style-file)
 % =============================================================================
-\documentclass[11pt,a4paper]{article}
+\documentclass[twoside,11pt]{article}
 
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \usepackage[french]{babel}
-\usepackage{amsmath,amssymb}
-\usepackage{graphicx}
+\usepackage{amsmath}
 \usepackage{booktabs}
-\usepackage[font=small,skip=5pt]{caption}
-\usepackage{hyperref}
-\usepackage[margin=2.5cm]{geometry}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage[preprint]{jmlr2e}   % preprint : sans les mentions de publication de JMLR
 
-\graphicspath{{figures/}{../results/figs/}}
+\hypersetup{hidelinks}   % les cadres blancs du style rognent les caractères voisins
 
-\title{Semantic Density : réimplémentation et extension\\aux modèles de raisonnement}
-\author{Aymane Chaoui ADIB, Bastien JACQUES}
-\date{\today}
+\graphicspath{{figures/}}
+\setlist{nosep,leftmargin=1.6em}
+\setlength{\textfloatsep}{12pt plus 2pt minus 4pt}
+\setlength{\floatsep}{9pt plus 2pt minus 3pt}
+
+% --- Pas de retrait, parties et paragraphes séparés de 0,3 cm -----------------
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.3cm}
+\makeatletter
+% \parskip s'ajoute avant et après chaque titre. Avant une section, il augmente l'espace du style ;
+% avant une sous-section, il en est déduit. Après un titre, il remplace l'espace du style.
+\def\section{\@startsiction{section}{1}{\z@}{-0.24in}{1sp}{\large\bf\raggedright}}
+\def\subsection{\@startsection{subsection}{2}{\z@}{-0.08in}{1sp}{\normalsize\bf\raggedright}}
+\def\paragraph{\@startsiction{paragraph}{4}{\z@}{1sp}{-1em}{\normalsize\bf}}
+\makeatother
+
+% --- Adaptation du style au français et à un rapport de cours -----------------
+\makeatletter
+\renewenvironment{abstract}
+  {\parskip0pt\centerline{\large\bf Résumé}\vspace{0.7ex}%
+   \bgroup\leftskip 20pt\rightskip 20pt\small\noindent\ignorespaces}%
+  {\par\egroup\vskip 0.25ex}
+\renewenvironment{keywords}
+  {\parskip0pt\bgroup\leftskip 20pt\rightskip 20pt\small\noindent{\bf Mots-clés :} }%
+  {\par\egroup\vskip 0.25ex}
+% Légendes du style, en petit corps et avec l'espace français avant le deux-points
+\long\def\@makecaption#1#2{\vskip 6pt\small
+  \setbox\@tempboxa\hbox{#1~: #2}%
+  \ifdim\wd\@tempboxa>\hsize #1~: #2\par
+  \else\hbox to\hsize{\hfil\box\@tempboxa\hfil}\fi}
+% Première page : mêmes emplacements que le gabarit, sans ses mentions de publication
+\def\ps@premierepage{\let\@mkboth\@gobbletwo
+  \def\@oddhead{\scriptsize Projet du cours \emph{Foundations of Deep Learning}\hfill
+    Master MVA, 2026--2027}%
+  \def\@oddfoot{\scriptsize\copyright 2027 Aymane Chaoui Adib, Bastien Jacques et Esteban
+    Fasquel.\hfill}%
+  \let\@evenhead\@oddhead\let\@evenfoot\@oddfoot}
+\makeatother
+
+\addto\captionsfrench{\def\tablename{Tableau}}
+\newcommand{\ic}[2]{{\scriptsize[#1, #2]}}   % intervalle de confiance
+\newcommand{\SD}{\mathrm{SD}}
+
+\ShortHeadings{Semantic Density}{Semantic Density}   % pages impaires, pages paires
+\firstpageno{1}
+
+\title{Semantic Density : réimplémentation et extension\\ aux modèles de raisonnement}
+\author{\name Aymane Chaoui Adib\\
+  \name Bastien Jacques\\
+  \name Esteban Fasquel\\
+  \addr Master MVA}
 
 \begin{document}
 \maketitle
+\thispagestyle{premierepage}
 
-\begin{abstract}
-% TODO : résumé (objectif, méthode, principaux résultats, extension aux LRM)
+\begin{abstract}%
+\emph{Semantic Density} (SD) mesure la confiance à accorder à chaque réponse d'un grand modèle de
+langage par la densité des réponses probables qui lui sont sémantiquement proches. Nous
+réimplémentons cette méthode et six méthodes concurrentes, puis l'étendons aux modèles de
+raisonnement. Sur un petit modèle (Qwen2.5-0.5B, 30 questions par jeu), SD dépasse en moyenne
+l'entropie sémantique et les scores de vraisemblance, mais reste derrière Deg, qui n'utilise que
+l'inférence textuelle ; presque aucun écart n'est toutefois établi à cette échelle. Sur
+DeepSeek-R1-Distill-Qwen-7B (50 questions par jeu), appliquer SD à la réponse finale plutôt qu'à la
+sortie entière augmente l'AUROC de 0.11 à 0.18, avec des intervalles encore compatibles avec un écart
+nul. La troncature des sorties n'explique pas ce gain, la
+pondération par la vraisemblance n'y contribue pas, et l'avantage sur un simple vote majoritaire
+dépend du jeu de données.
 \end{abstract}
+
+\begin{keywords}
+quantification de l'incertitude, grands modèles de langage, estimation de densité par noyau,
+inférence textuelle, modèles de raisonnement
+\end{keywords}
 
 \input{sections/01_introduction}
 \input{sections/02_method}
@@ -40,7 +105,8 @@
 \input{sections/06_extension_lrm}
 \input{sections/07_conclusion}
 
-\bibliographystyle{plain}
+\label{fin-du-corps}   % le corps doit finir au plus tard page 10
+\newpage
 % arXiv:XXXX sans espace avant le deux-points
 {\NoAutoSpacing\bibliography{references}}
 

@@ -1,9 +1,21 @@
 \section{Conclusion}
 \label{sec:conclusion}
-% TODO : réponses courtes aux questions scientifiques
-% - Pourquoi la densité sémantique mesure-t-elle la confiance ? Sous quelles hypothèses ?
-% - Quelle est l'influence du modèle NLI ?
-% - Une densité élevée garantit-elle une réponse juste ?
-% - Comment la méthode se comporte-t-elle sur les LRM ?
-% - Peut-on réduire le nombre de générations ?
-% - Limites et perspectives.
+
+\paragraph{Ce que mesure SD.} La densité mesure l'accord d'une réponse avec les autres réponses du
+modèle. C'est un indice utile quand les erreurs sont dispersées, mais une erreur constante lui
+échappe : sur notre petit modèle, deux réponses très denses sur trois sont comptées fausses.
+
+\paragraph{Ce que nous retrouvons de l'article.} Noter chaque réponse par comparaison sémantique
+donne les meilleurs scores, quatre références suffisent presque et SD dépend peu du modèle NLI. Nous
+ne retrouvons pas sa supériorité sur Deg. Dans les deux parties, pondérer par la vraisemblance
+n'apporte pas de gain constant : c'est comparer les réponses qui compte.
+
+\paragraph{Modèles de raisonnement.} Comparer les réponses finales donne de meilleurs scores que
+comparer les sorties entières, même si l'écart reste à confirmer. L'avantage sur le vote majoritaire
+n'est pas acquis. Il faut jusqu'à sept
+échantillons sur SciQ, et un arrêt adaptatif ne fait pas mieux qu'un nombre fixe plus petit.
+
+\paragraph{Limites et perspectives.} Avec 30 et 50 questions par jeu, des écarts de 0.1 restent
+souvent indiscernables. La priorité est d'évaluer plus de questions, et de passer aux modèles de
+l'article pour la réimplémentation. Viennent ensuite un critère de correction tolérant aux
+paraphrases, une NLI à contexte long et un jeu de raisonnement comportant assez d'erreurs.

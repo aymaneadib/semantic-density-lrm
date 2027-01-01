@@ -7,7 +7,6 @@ stemming), as with the `evaluate` "rouge" metric of the original code.
 """
 
 from __future__ import annotations
-
 from functools import lru_cache
 
 import numpy as np

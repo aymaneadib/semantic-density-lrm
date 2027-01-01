@@ -1,29 +1,21 @@
 \section{Introduction}
 \label{sec:introduction}
 
-Les grands modèles de langage (LLM) produisent des réponses fluides même lorsqu'elles sont
-fausses. Les utiliser de façon fiable suppose d'accompagner chaque réponse d'une mesure de
-confiance. La probabilité que le modèle attribue à sa réponse est un candidat naturel, mais
-insuffisant : un même sens peut s'écrire de nombreuses façons, qui se partagent la masse de
-probabilité, et la probabilité d'une séquence dépend autant de sa formulation que de son contenu.
+Les grands modèles de langage (LLM) produisent des réponses fluides même lorsqu'elles sont fausses.
+Pour s'y fier, il faut accompagner chaque réponse d'une mesure de confiance. La probabilité que le
+modèle attribue à sa réponse est un candidat naturel mais insuffisant : un même sens peut s'écrire
+de nombreuses façons, qui se partagent la masse de probabilité.
 
-On peut demander au modèle de s'évaluer lui-même (P(True)~\cite{kadavath2022language}), ou
-échantillonner plusieurs réponses et les comparer sur le sens. L'entropie
-sémantique~\cite{kuhn2023semantic,farquhar2024detecting} regroupe les réponses équivalentes et
-mesure la dispersion des groupes : elle note la question, non chaque réponse.
-\emph{Semantic Density} (SD)~\cite{qiu2024semantic} estime au contraire, pour chaque réponse, la
-densité de probabilité qui l'entoure dans un espace sémantique : une réponse entourée de réponses
-probables et équivalentes reçoit une confiance élevée. SD ne demande aucun réentraînement,
-seulement les probabilités des tokens et un modèle d'inférence en langue naturelle (NLI).
+On peut demander au modèle de s'évaluer lui-même \citep[P(True),][]{kadavath2022language}, ou
+échantillonner plusieurs réponses et les comparer sur le sens. L'entropie sémantique
+\citep{kuhn2023semantic,farquhar2024detecting} regroupe les réponses équivalentes et mesure la
+dispersion des groupes : elle note la question, non chaque réponse. \emph{Semantic Density}
+\citep[SD,][]{qiu2024semantic} estime au contraire, pour chaque réponse, la densité de probabilité
+qui l'entoure dans un espace sémantique. Elle ne demande aucun réentraînement, seulement les
+probabilités des tokens et un modèle d'inférence en langue naturelle (NLI).
 
-Ce projet poursuit deux objectifs. Le premier est de \textbf{réimplémenter SD} de façon
-indépendante, de reproduire une partie des expériences sur des LLM ouverts et des jeux de
-questions-réponses (TriviaQA, SciQ, NQ-open) et d'étudier sa sensibilité au nombre de réponses, au
-modèle NLI et à la température. Le second est de \textbf{l'étendre aux modèles de raisonnement},
-dont les longues sorties mettent en défaut ses hypothèses : nous analysons pourquoi, proposons des
-adaptations et les évaluons sur DeepSeek-R1-Distill.
-
-La section~\ref{sec:methode} présente les fondements de SD, les
-sections~\ref{sec:reimplementation} à~\ref{sec:sensibilite} la réimplémentation et ses résultats,
-la section~\ref{sec:lrm} l'extension aux modèles de raisonnement, et la
-section~\ref{sec:conclusion} conclut.
+Ce projet poursuit deux objectifs : \textbf{réimplémenter SD} de façon indépendante et étudier sa
+sensibilité à ses réglages (sections~\ref{sec:methode} à~\ref{sec:sensibilite}) ;
+\textbf{l'étendre aux modèles de raisonnement}, dont les longues sorties mettent en défaut ses
+hypothèses (section~\ref{sec:lrm}). Dans tout le rapport, \og l'article \fg{} désigne
+\citet{qiu2024semantic}.

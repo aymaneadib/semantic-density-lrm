@@ -42,7 +42,8 @@ codes/              tout le code Python (détails dans codes/README.md)
   run_experiments.py    partie 1 : résultats principaux
   run_sensitivity.py    partie 1 : études de sensibilité
   run_extension.py      partie 2 en entier
-  make_figures.py       figures du rapport pour la partie 2
+  report_part1.py       tables du rapport pour la partie 1
+  make_figures.py       figures du rapport
   tests/                tests unitaires
 configs/
   base.yaml             réglages communs (graine, M, modèle NLI, chemins...)
@@ -53,7 +54,7 @@ results/
   02_sensitivity.ipynb        études de sensibilité
   03_extension_lrm.ipynb      SD sur un LRM et extensions
   tables/, figs/              tableaux et figures produits par les scripts
-report/             rapport LaTeX (main.tex, sections/, figures/, references.bib)
+report/             rapport LaTeX au format JMLR (main.tex, jmlr2e.sty, sections/, figures/, references.bib)
 cache/              générations et matrices NLI (créé à l'exécution, non versionné)
 ```
 
@@ -93,7 +94,8 @@ interrompue reprend là où elle s'est arrêtée.
 ## Rapport
 
 ```bash
-python codes/make_figures.py                     # figures de la partie 2, à partir de results/tables/gpu/
+python codes/report_part1.py                     # tables des sections 4 et 5 (lit cache/, environ 2 min)
+python codes/make_figures.py                     # figures, à partir de results/tables/
 cd report && latexmk -pdf main.tex
 ```
 

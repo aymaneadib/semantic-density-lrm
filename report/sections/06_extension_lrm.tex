@@ -1,117 +1,76 @@
 \section{Extension aux modèles de raisonnement}
 \label{sec:lrm}
 
-Un modèle de raisonnement (\emph{Large Reasoning Model}, LRM) tel que
-DeepSeek-R1~\cite{deepseek2025r1} ne répond pas directement : sa sortie $y=(r,a)$ est formée
-d'une trace de raisonnement $r$, délimitée par \texttt{<think>\dots</think>} et longue de
-centaines à des milliers de tokens, suivie d'une réponse finale $a$ de quelques tokens. C'est la
-confiance dans $a$ qui intéresse l'utilisateur ; la trace n'est qu'un intermédiaire. Nous voulons
-(i)~mesurer ce que vaut Semantic Density (SD) appliquée telle quelle à ces sorties,
-(ii)~l'adapter à la structure $(r,a)$ et (iii)~réduire le nombre de générations, devenues
-coûteuses.
+La sortie $y = (r, a)$ d'un modèle de raisonnement (\emph{Large Reasoning Model}, LRM) tel que
+DeepSeek-R1 \citep{deepseek2025r1} est formée d'une trace $r$, longue de centaines à des milliers de
+tokens et close par la balise \texttt{</think>}, puis d'une réponse finale $a$ de quelques tokens. C'est la confiance dans $a$ qui intéresse l'utilisateur.
 
 \subsection{Pourquoi SD ne s'applique pas telle quelle}
 
-SD (section~\ref{sec:methode}) attribue à une réponse $y^\star$ la moyenne pondérée
-\begin{equation}
-  \mathrm{SD}(y^\star \mid x) = \frac{\sum_i w_i\, K(y^\star, y_i)}{\sum_i w_i},
-  \qquad w_i = p(y_i \mid x)^{1/L_i}, \qquad K = \max(0,\, 1 - d^2),
-  \label{eq:sd-rappel}
-\end{equation}
-sur des réponses de référence $y_i$ de longueur $L_i$, la distance $d^2 = p_c + p_n/2$ étant
-estimée par un modèle NLI ($p_c$, $p_n$ : probabilités de contradiction et de neutralité). Trois
-hypothèses de cette construction ne tiennent plus avec un LRM.
-
+Trois hypothèses de la section~\ref{sec:methode} ne tiennent plus.
 \begin{enumerate}
-  \item \textbf{La NLI lit la réponse.} DeBERTa-MNLI~\cite{he2021deberta} lit au plus 512 tokens,
-  soit 254 par texte. Ici, 771 des 985 sorties valides dépassent cette fenêtre, et la partie
-  conservée n'atteint \texttt{</think>} que pour 52 d'entre elles : deux traces qui commencent de la
-  même façon peuvent paraître équivalentes quelle que soit leur conclusion.
-  \item \textbf{Le poids mesure la vraisemblance de la réponse.} $p(y \mid x)^{1/L}$ est une
-  moyenne géométrique sur des tokens presque tous dans la trace : il mesure la fluidité du
-  raisonnement, et reste peu contrasté (rapport moyen entre poids minimal et maximal d'une
-  question : 0.59 à 0.60).
-  \item \textbf{Les références sont peu coûteuses.} Le \emph{diverse beam search} du papier est
-  impraticable sur des sorties aussi longues, et un décodage quasi glouton fait boucler R1. Nous
-  échantillonnons (température 0.6, top-$p$ 0.95, réglage recommandé par DeepSeek) ; le nombre de
-  références devient le premier poste de coût.
+  \item \textbf{La NLI lit la réponse.} DeBERTa lit au plus 512 tokens, soit 254 par texte. Ici, 771
+  des 985 sorties valides dépassent cette fenêtre, et la partie conservée n'atteint
+  \texttt{</think>} que pour 52 d'entre elles : deux traces qui commencent de la même façon peuvent
+  paraître équivalentes quelle que soit leur conclusion.
+  \item \textbf{Le poids mesure la vraisemblance de la réponse.} Presque tous les tokens de
+  $p(y \mid x)^{1/L}$ sont dans la trace : le poids mesure la fluidité du raisonnement.
+  \item \textbf{Les références sont peu coûteuses.} Le \emph{diverse beam search} est impraticable
+  sur des sorties aussi longues. Nous échantillonnons (température 0.6, top-$p$ 0.95, réglage
+  recommandé par DeepSeek), et le nombre de références devient le premier poste de coût.
 \end{enumerate}
 
 \subsection{Méthodes proposées}
 
-\paragraph{(A) Densité sémantique sur la réponse finale.} Nous traitons la trace comme une
-variable latente, $p(a \mid x) = \sum_r p(a \mid r, x)\, p(r \mid x)$, et gardons
-l'estimateur~\eqref{eq:sd-rappel} en changeant ce à quoi il s'applique.
+\paragraph{(A) Densité sur la réponse finale.} La trace est une variable latente,
+$p(a \mid x) = \sum_r p(a \mid r, x)\, p(r \mid x)$. Nous gardons l'estimateur~\eqref{eq:sd} en
+changeant ce à quoi il s'applique.
 \begin{itemize}
-  \item \emph{Espace sémantique} : les réponses finales. La NLI compare $(x, a_i)$ à $(x, a_j)$,
-  des textes courts, sans troncature.
+  \item \emph{Espace sémantique} : la NLI compare $(x, a_i)$ à $(x, a_j)$, des textes courts, sans
+  troncature.
   \item \emph{Références} : les $N$ échantillons, doublons compris. Les couples $(r_i, a_i)$ étant
-  tirés indépendamment suivant $p(r, a \mid x)$, la moyenne $\frac1N \sum_i K(a^\star, a_i)$ est un
-  estimateur de Monte-Carlo de $\mathbb{E}_{a \sim p(a \mid x)} K(a^\star, a)$ : la trace est
-  marginalisée sans poids d'importance. Le papier supprime au contraire les doublons et restitue la
-  vraisemblance par les poids, car le \emph{diverse beam search} n'échantillonne pas
-  $p(y \mid x)$.
-  \item \emph{Poids} : $w_i = p(a_i \mid r_i, x)^{1/L_{a_i}}$, calculé sur les seuls tokens de la
-  réponse, avec la mise à l'échelle par température du papier ($T = 0.1$). Un tirage hésitant au
-  moment de conclure compte moins. Ce choix est heuristique : l'estimateur vise alors une
-  espérance repondérée en faveur des réponses sûres. La variante uniforme ($w_i = 1$) en mesure
-  l'effet.
+  tirés indépendamment suivant $p(r, a \mid x)$, la moyenne $\frac1N \sum_i K(a^*, a_i)$ est un
+  estimateur de Monte-Carlo de $\mathbb{E}_{a \sim p(a \mid x)} K(a^*, a)$, qui marginalise la trace.
+  L'article, dont le \emph{diverse beam search} n'échantillonne pas $p(y \mid x)$, retire les
+  doublons et restitue la vraisemblance par les poids.
+  \item \emph{Poids} : $w_i = p(a_i \mid r_i, x)^{1/L_{a_i}}$, sur les seuls tokens de la réponse
+  ($T = 0.1$). Un tirage qui hésite en concluant compte moins. Ce choix heuristique est comparé à la
+  variante uniforme ($w_i = 1$), un vote majoritaire \og doux \fg{} où les réponses proches comptent
+  aussi.
 \end{itemize}
-Avec des poids uniformes, (A) est un vote majoritaire \og doux \fg{} : la NLI reconnaît que deux
-formulations désignent la même réponse, et une réponse proche compte davantage qu'une réponse
-contradictoire.
 
-\paragraph{(B) Noyau sur un espace d'embeddings.} Le papier n'estime que des distances dans son
-espace sémantique, où toute réponse est de norme $1/2$ : des réponses équivalentes, sans rapport et
-contradictoires sont aux distances carrées $0$, $1/2$ et $1$. Des embeddings unitaires $e$ de
-$(x, a)$ (all-mpnet-base-v2~\cite{reimers2019sentencebert}) ramenés à cette norme ont la même
-géométrie :
+\paragraph{(B) Noyau sur des embeddings.} Des embeddings unitaires $e$ de $(x, a)$
+\citep[all-mpnet-base-v2,][]{reimers2019sentencebert}, ramenés à la norme $1/2$, ont la géométrie de
+l'espace de l'article :
 \begin{equation}
-  d^2 = \Big\| \tfrac{e^\star}{2} - \tfrac{e_i}{2} \Big\|^2 = \frac{1 - \cos(e^\star, e_i)}{2}
+  d^2 = \big\| \tfrac12 e^* - \tfrac12 e_i \big\|^2 = \tfrac12 \big(1 - \cos(e^*, e_i)\big)
   \in [0, 1], \qquad K = \max\!\big(0,\, 1 - d^2 / h^2\big),
 \end{equation}
-avec les poids de (A). La largeur $h = 0.5$ resserre le noyau, les réponses courtes à une même
-question étant rarement éloignées. Pour $U$ réponses distinctes, $U$ embeddings remplacent $U^2$
-comparaisons NLI ; mais les embeddings mesurent la proximité thématique, non la contradiction
-(\og 12 pommes \fg{} et \og 13 pommes \fg{} sont proches). (B) indique donc aussi ce qu'apporte la
-NLI.
+avec les poids de (A) et $h = 0.5$, les réponses à une même question étant peu éloignées. Pour $U$
+réponses distinctes, $U$ embeddings remplacent $U^2$ comparaisons NLI, mais mesurent la proximité
+thématique, non la contradiction : \og 12 pommes \fg{} est proche de \og 13 pommes \fg{}.
 
-\paragraph{(C) Nombre d'échantillons adaptatif.} SD est une moyenne de valeurs dans $[0,1]$ :
-quand les tirages concordent, en ajouter ne la modifie presque plus. Les références sont ajoutées
-une à une, jusqu'au premier $m \geq 3$ tel que
-$|\mathrm{SD}_k - \mathrm{SD}_{k-1}| < \mathrm{tol}$ pour $k \in \{m-1, m\}$. Le budget va ainsi
-aux questions dont les réponses divergent.
+\paragraph{(C) Nombre d'échantillons adaptatif.} Quand les tirages concordent, en ajouter ne modifie
+presque plus SD. Les références sont ajoutées une à une, jusqu'au premier $m \geq 3$ tel que
+$|\SD_k - \SD_{k-1}| < \mathrm{tol}$ pour $k \in \{m-1, m\}$.
 
-\subsection{Protocole expérimental}
+\subsection{Protocole}
 
-\paragraph{Modèle et génération.} Nous utilisons DeepSeek-R1-Distill-Qwen-7B, un LRM ouvert qui
-tient sur un GPU T4 de 16~Go en 8~bits (en 16~bits, la mémoire ne suffit pas à générer). Le prompt,
-sans exemple, demande une réponse courte dans \verb|\boxed{}|. Nous tirons $N = 10$ échantillons
-par question (le $M = 10$ du papier), d'au plus 4096 tokens ; une sortie coupée avant
-\texttt{</think>} est écartée.
+Nous utilisons DeepSeek-R1-Distill-Qwen-7B en 8~bits sur un GPU T4, avec $N = 10$ échantillons d'au
+plus 4096 tokens par question et un prompt sans exemple qui demande une réponse courte. Une sortie
+coupée avant \texttt{</think>} est écartée (2.4\,\% sur TriviaQA, 0.4\,\% sur SciQ). Les sorties
+comptent 508 et 382 tokens en moyenne, et une question prend 7 et 3.5~minutes, d'où 50 questions par
+jeu. Les mathématiques ne laissaient presque aucune
+erreur à détecter, alors qu'une AUROC exige les deux classes : sur GSM8K, les 89 sorties terminées de
+9 questions sont justes ; sur MATH niveau~5, 43\,\% des sorties sont coupées et une seule des 287
+terminées est fausse.
 
-\paragraph{Données.} TriviaQA~\cite{joshi2017triviaqa} et SciQ~\cite{welbl2017sciq} sont deux
-jeux du papier, à réponses courtes, corrigés par la même règle (ROUGE-L $> 0.3$). Les
-mathématiques, plus naturelles pour un LRM, ne laissaient presque aucune erreur à détecter, alors
-qu'une AUROC exige les deux classes : sur GSM8K, les 89 sorties terminées de 9 questions sont
-toutes justes ; sur MATH niveau 5, 43\,\% des sorties sont coupées et une seule des 287 sorties
-terminées est fausse. La génération durant environ 7~min par question sur TriviaQA et 3.5~min sur
-SciQ, nous évaluons 50~questions par jeu. Les sorties comptent en moyenne 508 et 382 tokens ; 2.4\,\%
-et 0.4\,\% sont coupées ; on obtient 6.5 et 5.0 réponses distinctes par question.
-
-\paragraph{Méthodes comparées.} Outre (A), sa variante uniforme et (B) : \emph{SD telle quelle}
-applique le papier à $(x, \text{sortie entière})$, avec les poids $p(y \mid x)^{1/L}$ ; son
-contrôle \emph{SD telle quelle (fin)} fait lire à la NLI la question et la fin des sorties trop
-longues. S'y ajoutent le vote (part des échantillons donnant la
-réponse)~\cite{wang2023selfconsistency}, l'entropie sémantique discrète
-(SE)~\cite{farquhar2024detecting}, Deg~\cite{lin2023generating} sur les réponses et les entropies
-de vraisemblance PE et NE. P(True), aux prompts trop longs, n'est pas évalué.
-
-\paragraph{Évaluation.} L'AUROC porte sur deux cibles : la \emph{première réponse}, celle que
-recevrait l'utilisateur (11 et 23 réponses justes sur 50), et les \emph{réponses uniques},
-protocole du papier (33 justes sur 326 et 70 sur 249). Les intervalles à 95\,\% viennent d'un
-bootstrap sur les questions (1000 tirages), et les écarts entre méthodes sont calculés sur les
-mêmes rééchantillonnages.
+Outre (A), (B) et la variante uniforme, nous évaluons \emph{SD telle quelle}, appliquée à la sortie
+entière ; son contrôle \emph{(fin)}, où la NLI lit la fin des sorties trop longues ; le vote, part
+des échantillons donnant la réponse \citep{wang2023selfconsistency} ; SE sous sa forme discrète
+\citep{farquhar2024detecting} ; Deg, NE et PE. P(True), aux prompts trop longs, n'est pas évalué.
+L'AUROC porte sur la \emph{première réponse}, celle que recevrait l'utilisateur (11 et 23 justes sur
+50), et sur les \emph{réponses uniques}, protocole de l'article (33 justes sur 326 et 70 sur 249).
 
 \subsection{Résultats}
 
@@ -119,127 +78,83 @@ mêmes rééchantillonnages.
   \centering
   \footnotesize
   \setlength{\tabcolsep}{5pt}
-  \caption{AUROC et intervalle à 95\,\%. En gras : meilleure valeur de chaque colonne. L'AUPR
-  conduit aux mêmes conclusions.}
-  \label{tab:lrm-auroc}
   \begin{tabular}{lcccc}
     \toprule
     & \multicolumn{2}{c}{Première réponse} & \multicolumn{2}{c}{Réponses uniques} \\
     \cmidrule(lr){2-3} \cmidrule(lr){4-5}
-    Méthode & TriviaQA & SciQ & TriviaQA & SciQ \\
+    & TriviaQA & SciQ & TriviaQA & SciQ \\
     \midrule
-    SD réponse (A) & \textbf{0.88} [0.74, 0.98] & 0.77 [0.62, 0.89] & 0.79 [0.68, 0.90] & 0.70 [0.60, 0.78] \\
-    SD embeddings (B) & 0.82 [0.64, 0.96] & \textbf{0.82} [0.68, 0.91] & 0.74 [0.61, 0.87] & \textbf{0.77} [0.68, 0.84] \\
-    SD telle quelle & 0.69 [0.47, 0.88] & 0.60 [0.44, 0.76] & 0.69 [0.55, 0.80] & 0.59 [0.49, 0.67] \\
-    SD telle quelle (fin) & 0.75 [0.59, 0.89] & 0.49 [0.33, 0.67] & 0.68 [0.57, 0.79] & 0.52 [0.42, 0.62] \\
+    \multicolumn{5}{l}{\emph{AUROC}} \\
+    SD réponse (A) & \textbf{0.88} \ic{0.74}{0.98} & 0.77 \ic{0.62}{0.89} & 0.79 \ic{0.68}{0.90} & 0.70 \ic{0.60}{0.78} \\
+    SD embeddings (B) & 0.82 \ic{0.64}{0.96} & \textbf{0.82} \ic{0.68}{0.91} & 0.74 \ic{0.61}{0.87} & \textbf{0.77} \ic{0.68}{0.84} \\
+    SD telle quelle & 0.69 \ic{0.47}{0.88} & 0.60 \ic{0.44}{0.76} & 0.69 \ic{0.55}{0.80} & 0.59 \ic{0.49}{0.67} \\
+    SD telle quelle (fin) & 0.75 \ic{0.59}{0.89} & 0.49 \ic{0.33}{0.67} & 0.68 \ic{0.57}{0.79} & 0.52 \ic{0.42}{0.62} \\
+    Vote & 0.79 \ic{0.59}{0.96} & 0.81 \ic{0.67}{0.92} & 0.66 \ic{0.56}{0.78} & 0.69 \ic{0.62}{0.78} \\
+    SE & 0.84 \ic{0.73}{0.94} & 0.59 \ic{0.45}{0.73} & 0.74 \ic{0.61}{0.85} & 0.55 \ic{0.44}{0.65} \\
+    Deg & 0.86 \ic{0.71}{0.97} & 0.76 \ic{0.61}{0.88} & \textbf{0.80} \ic{0.68}{0.92} & 0.72 \ic{0.64}{0.80} \\
+    NE & 0.80 \ic{0.65}{0.93} & 0.72 \ic{0.57}{0.86} & 0.75 \ic{0.62}{0.87} & 0.69 \ic{0.58}{0.77} \\
+    PE & 0.72 \ic{0.51}{0.89} & 0.74 \ic{0.58}{0.87} & 0.64 \ic{0.49}{0.80} & 0.71 \ic{0.62}{0.79} \\
     \midrule
-    Vote & 0.79 [0.59, 0.96] & 0.81 [0.67, 0.92] & 0.66 [0.56, 0.78] & 0.69 [0.62, 0.78] \\
-    SE & 0.84 [0.73, 0.94] & 0.59 [0.45, 0.73] & 0.74 [0.61, 0.85] & 0.55 [0.44, 0.65] \\
-    Deg & 0.86 [0.71, 0.97] & 0.76 [0.61, 0.88] & \textbf{0.80} [0.68, 0.92] & 0.72 [0.64, 0.80] \\
-    NE & 0.80 [0.65, 0.93] & 0.72 [0.57, 0.86] & 0.75 [0.62, 0.87] & 0.69 [0.58, 0.77] \\
-    PE & 0.72 [0.51, 0.89] & 0.74 [0.58, 0.87] & 0.64 [0.49, 0.80] & 0.71 [0.62, 0.79] \\
+    \multicolumn{5}{l}{\emph{Écart apparié} $\mathrm{AUROC}(\text{A}) - \mathrm{AUROC}(\text{méthode})$} \\
+    SD telle quelle & $+0.18$ \ic{$-0.01$}{0.40} & $+0.17$ \ic{$-0.05$}{0.36} & $+0.11$ \ic{$-0.01$}{0.24} & $+0.11$ \ic{$-0.00$}{0.23} \\
+    SD telle quelle (fin) & $+0.12$ \ic{$-0.03$}{0.30} & $\mathbf{+0.28}$ \ic{0.08}{0.48} & $\mathbf{+0.11}$ \ic{0.03}{0.21} & $\mathbf{+0.18}$ \ic{0.08}{0.27} \\
+    SD uniforme & $+0.00$ \ic{$-0.01$}{0.03} & $+0.01$ \ic{$-0.02$}{0.03} & $+0.01$ \ic{$-0.01$}{0.02} & $+0.00$ \ic{$-0.01$}{0.02} \\
+    SD embeddings (B) & $+0.06$ \ic{$-0.08$}{0.21} & $-0.05$ \ic{$-0.18$}{0.08} & $+0.05$ \ic{$-0.06$}{0.18} & $-0.07$ \ic{$-0.15$}{0.01} \\
+    Vote & $+0.08$ \ic{$-0.03$}{0.24} & $-0.04$ \ic{$-0.16$}{0.06} & $\mathbf{+0.13}$ \ic{0.00}{0.23} & $+0.01$ \ic{$-0.09$}{0.08} \\
+    SE & $+0.03$ \ic{$-0.07$}{0.13} & $\mathbf{+0.18}$ \ic{0.05}{0.31} & $+0.06$ \ic{$-0.01$}{0.15} & $\mathbf{+0.15}$ \ic{0.05}{0.23} \\
+    Deg & $+0.02$ \ic{$-0.02$}{0.07} & $+0.01$ \ic{$-0.03$}{0.05} & $-0.01$ \ic{$-0.06$}{0.05} & $\mathbf{-0.03}$ \ic{$-0.06$}{$-0.00$} \\
     \bottomrule
   \end{tabular}
+  \caption{Résultats sur DeepSeek-R1-Distill-Qwen-7B, intervalles à 95\,\%. En gras : en haut, la
+  meilleure valeur de chaque colonne ; en bas, les intervalles excluant 0 (sans correction pour
+  comparaisons multiples). L'AUPR conduit aux mêmes conclusions.}
+  \label{tab:lrm}
 \end{table}
 
-\begin{table}[!htb]
+\paragraph{Comparer les réponses finales est préférable.} (A) dépasse SD telle quelle de 0.11 à 0.18
+sur les deux jeux et les deux cibles (tableau~\ref{tab:lrm}). La tendance est constante, mais chacun
+de ces quatre intervalles contient 0. La troncature n'explique pas l'écart : lire la fin des sorties,
+où se trouve la réponse, n'apporte aucun gain établi sur SD telle quelle ($+0.06$ et $-0.11$ pour la
+première réponse, $-0.00$ et $-0.07$ pour les réponses uniques). Nous supposons, sans l'avoir testé,
+que la NLI juge surtout le raisonnement qui entoure la réponse.
+
+\paragraph{Le gain ne vient ni des poids ni du noyau.} Les poids uniformes, ceux de (A) et ceux de
+l'article appliqués aux réponses donnent la même AUROC à 0.01 près, et la température des poids la
+modifie d'au plus 0.004. Les poids de (A) sont pourtant plus contrastés que ceux de l'article
+(rapport min/max de 0.46 et 0.29, contre 0.60 et 0.59). Deg fait jeu égal avec (A). Comme en
+section~\ref{sec:deg}, comparer les réponses compte plus que le mode d'agrégation.
+
+\paragraph{Face aux autres méthodes.} Contre le vote, (A) est devant sur TriviaQA, à égalité ou
+légèrement derrière sur SciQ. SE n'est nettement derrière que sur SciQ. (B) n'a pas d'écart établi
+avec (A), à un coût bien plus faible ; sa largeur $h$ ne change rien au-delà de 0.5.
+
+\begin{figure}[!htb]
   \centering
-  \footnotesize
-  \setlength{\tabcolsep}{5pt}
-  \caption{Écarts appariés $\mathrm{AUROC}(\text{A}) - \mathrm{AUROC}(\text{méthode})$. En gras :
-  intervalle à 95\,\% excluant 0 (sans correction pour comparaisons multiples).}
-  \label{tab:lrm-ecarts}
-  \begin{tabular}{lcccc}
-    \toprule
-    & \multicolumn{2}{c}{Première réponse} & \multicolumn{2}{c}{Réponses uniques} \\
-    \cmidrule(lr){2-3} \cmidrule(lr){4-5}
-    Comparé à & TriviaQA & SciQ & TriviaQA & SciQ \\
-    \midrule
-    SD telle quelle & $+0.18$ [$-0.01$, 0.40] & $+0.17$ [$-0.05$, 0.36] & $+0.11$ [$-0.01$, 0.24] & $+0.11$ [$-0.00$, 0.23] \\
-    SD telle quelle (fin) & $+0.12$ [$-0.03$, 0.30] & $\mathbf{+0.28}$ [0.08, 0.48] & $\mathbf{+0.11}$ [0.03, 0.21] & $\mathbf{+0.18}$ [0.08, 0.27] \\
-    SD uniforme & $+0.00$ [$-0.01$, 0.03] & $+0.01$ [$-0.02$, 0.03] & $+0.01$ [$-0.01$, 0.02] & $+0.00$ [$-0.01$, 0.02] \\
-    SD embeddings (B) & $+0.06$ [$-0.08$, 0.21] & $-0.05$ [$-0.18$, 0.08] & $+0.05$ [$-0.06$, 0.18] & $-0.07$ [$-0.15$, 0.01] \\
-    Vote & $+0.08$ [$-0.03$, 0.24] & $-0.04$ [$-0.16$, 0.06] & $\mathbf{+0.13}$ [0.00, 0.23] & $+0.01$ [$-0.09$, 0.08] \\
-    SE & $+0.03$ [$-0.07$, 0.13] & $\mathbf{+0.18}$ [0.05, 0.31] & $+0.06$ [$-0.01$, 0.15] & $\mathbf{+0.15}$ [0.05, 0.23] \\
-    Deg & $+0.02$ [$-0.02$, 0.07] & $+0.01$ [$-0.03$, 0.05] & $-0.01$ [$-0.06$, 0.05] & $\mathbf{-0.03}$ [$-0.06$, $-0.00$] \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\paragraph{Comparer les réponses finales est préférable.} (A) dépasse SD telle quelle de 0.11 à
-0.18 sur les deux jeux et les deux cibles (tableaux~\ref{tab:lrm-auroc} et~\ref{tab:lrm-ecarts}).
-La tendance est constante, mais chacun de ces quatre intervalles contient 0 ; face à la variante
-\og fin \fg{}, l'écart exclut 0 dans trois cas sur quatre.
-
-\paragraph{La troncature n'explique pas l'écart.} La variante \og fin \fg{} donne à la NLI la
-réponse finale des 771 sorties trop longues. Son écart à SD telle quelle vaut $+0.06$ et $-0.11$
-(première réponse, TriviaQA et SciQ), $-0.00$ et $-0.07$ (réponses uniques), tous compatibles avec
-0 : lire la fin n'apporte aucun gain établi. Nous supposons, sans l'avoir testé, que la NLI juge
-surtout le texte du raisonnement qui entoure la réponse.
-
-\paragraph{Le gain ne vient ni des poids ni du noyau.} Les poids de (A) sont plus contrastés que
-ceux du papier (rapport minimal sur maximal de 0.46 et 0.29, contre 0.60 et 0.59), mais les poids
-uniformes, les poids de (A) et ceux du papier appliqués aux réponses donnent la même AUROC à
-0.01 près, et la température des poids ($0.1 \leq T \leq 1$) la modifie d'au plus 0.004. Deg, qui
-agrège les mêmes comparaisons NLI sans noyau ni poids, fait jeu égal avec (A). Ce qui compte ici
-est de comparer les réponses, plus que la façon d'agréger ces comparaisons.
-
-\paragraph{Face aux autres méthodes.} Contre le vote, pas de réponse nette : (A) est devant sur
-TriviaQA, à égalité ou légèrement derrière sur SciQ. SE, qui note la question et non chaque
-réponse, est nettement derrière sur SciQ, mais pas sur TriviaQA. (B) ne montre aucun écart établi
-avec (A). Sa largeur $h$ ne change rien au-delà de 0.5 ; $h = 0.25$ porte l'AUROC de TriviaQA de
-0.74 à 0.78 (réponses uniques).
-
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=0.92\linewidth]{lrm_echantillons}
-  \caption{AUROC (première réponse) selon le nombre d'échantillons utilisés comme références, fixe
-  ou adaptatif (C, abscisse : nombre moyen ; un point par tolérance).}
+  \includegraphics[width=\linewidth]{lrm_echantillons}
+  \caption{AUROC (première réponse) selon le nombre d'échantillons. Étoiles : une par tolérance.}
   \label{fig:lrm-echantillons}
 \end{figure}
 
-\paragraph{Combien d'échantillons ?} Sur TriviaQA, (A) atteint 0.83 dès 2 échantillons ; sur
-SciQ, elle monte de 0.59 à 0.77 jusqu'à 7 environ (figure~\ref{fig:lrm-echantillons}). Avec
-$\mathrm{tol} = 0.05$, (C) utilise 6.4 échantillons au lieu de 9.7 sur TriviaQA (AUROC 0.87 contre
-0.88) et 4.8 au lieu de 10 sur SciQ, où l'AUROC chute de 0.77 à 0.70. Surtout, \textbf{à budget
-moyen égal, l'arrêt adaptatif ne fait pas mieux qu'un nombre fixe plus petit} : ses points suivent
-la courbe à budget fixe. L'étude étant simulée sur des échantillons générés en un lot, aucun gain
-de temps n'est non plus mesuré.
+\paragraph{Combien d'échantillons ?} Sur TriviaQA, (A) atteint 0.83 dès deux échantillons ; sur SciQ,
+elle monte de 0.59 à 0.77 jusqu'à sept environ (figure~\ref{fig:lrm-echantillons}). Avec
+$\mathrm{tol} = 0.05$, (C) utilise 6.4 échantillons au lieu de 9.7 sur TriviaQA (AUROC de 0.87 contre
+0.88) et 4.8 au lieu de 10 sur SciQ (0.70 contre 0.77). À budget moyen égal, l'arrêt
+adaptatif \textbf{ne fait pas mieux qu'un nombre fixe plus petit} : ses points suivent la même
+courbe.
 
-\begin{figure}[t]
+\begin{figure}[!htb]
   \centering
-  \includegraphics[width=0.92\linewidth]{lrm_seuil}
-  \caption{AUROC (réponses uniques) selon le seuil ROUGE-L définissant une réponse juste
-  (pointillé : 0.3, seuil du papier).}
+  \includegraphics[width=\linewidth]{lrm_seuil}
+  \caption{AUROC (réponses uniques) selon le seuil ROUGE-L (pointillé : 0.3, valeur de l'article).}
   \label{fig:lrm-seuil}
 \end{figure}
 
-\paragraph{Sensibilité à la règle de correction.} (A) reste au-dessus de SD telle quelle à tous
-les seuils (figure~\ref{fig:lrm-seuil}). Le reste du classement change : le vote et (B) montent
-nettement quand la règle se durcit, et à partir de 0.7 le vote est premier sur les deux jeux. Une
-règle stricte ne retient probablement que les réponses courtes et exactes, qui se répètent à
-l'identique ; les réponses justes y étant rares, ces valeurs sont bruitées.
+\paragraph{Règle de correction.} (A) reste au-dessus de SD telle quelle à tous les seuils
+(figure~\ref{fig:lrm-seuil}), mais le vote et (B) montent quand la règle se durcit, et le vote est
+premier à partir de 0.7. Une règle stricte ne retient sans doute que les réponses courtes et
+exactes, qui se répètent à l'identique. À l'inverse, 2\,\% des échantillons sur TriviaQA et 8\,\%
+sur SciQ contiennent la réponse attendue mais sont notés faux, parfois à tort.
 
-\subsection{Limites et perspectives}
-
-\paragraph{Limites.}
-\begin{itemize}
-  \item \emph{Puissance statistique} : avec seulement 11 et 23 premières réponses justes, des
-  écarts de l'ordre de 0.1 restent souvent indiscernables, et parmi tant de comparaisons un
-  intervalle excluant tout juste 0 peut être dû au hasard.
-  \item \emph{Portée} : un seul modèle, en 8~bits, et des questions factuelles à réponse courte ;
-  rien n'est établi sur le raisonnement à plusieurs étapes.
-  \item \emph{Correction} : ROUGE-L refuse des réponses justes rédigées en phrase (\og Heat is
-  released into the atmosphere \fg{} pour \og heat \fg{}) ; 2\,\% des échantillons sur TriviaQA et
-  8\,\% sur SciQ contiennent la réponse attendue mais sont notés faux (tous ne sont pas pour autant
-  justes).
-  \item \emph{NLI} : la conclusion sur SD telle quelle vaut pour une fenêtre de 512 tokens.
-\end{itemize}
-
-\paragraph{Perspectives.} La priorité est d'augmenter le nombre de questions pour trancher face à
-SD telle quelle et au vote, puis de vérifier le classement avec une correction tolérante aux
-phrases, une NLI à contexte long et un jeu de raisonnement comportant assez d'erreurs. On peut
-aussi compter la troncature comme de l'incertitude : en traitant une sortie coupée comme un tirage
-à distance 1 de toute réponse, on obtient avec des poids uniformes
-$\mathrm{SD}_{\mathrm{A}}^{+} = (N_{\text{valides}} / N)\, \mathrm{SD}_{\mathrm{A}}$, sans effet
-notable sur nos deux jeux mais sans doute utile en mathématiques.
+\paragraph{Portée.} Ces résultats valent pour un seul modèle, des questions à réponse courte et une
+NLI à fenêtre de 512 tokens. En mathématiques, où les coupes sont fréquentes, on pourrait compter une
+sortie coupée comme un tirage à distance 1 de toute réponse, soit avec des poids uniformes $\SD_{\mathrm A}^{+} = (N_{\text{valides}} / N)\, \SD_{\mathrm A}$.

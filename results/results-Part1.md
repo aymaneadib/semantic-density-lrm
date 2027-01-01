@@ -93,8 +93,8 @@ Coût mesuré sur le CPU (4 cœurs) : environ 70 s par question pour la généra
 
 ### Lecture
 
-- **SD reste parmi les meilleures méthodes, sans être toujours en tête.** Ici, SD arrive 1re sur SciQ (à égalité avec Deg), 3e sur TriviaQA et 3e sur NQ. Elle bat nettement P(True), NL et PE, comme dans le papier. P(True) est le seul écart significatif, ce qui s'explique par un modèle 0.5B incapable de s'auto-évaluer.
-- **La différence majeure est Degree, qui passe devant SD** (0.750 contre 0.703, écart non significatif, $p = 0.21$). Dans le papier, SD bat Deg de 2 à 7 points. Deg et SD utilisent les mêmes probabilités NLI. La différence est la pondération de SD par $p(y\|x)^{1/L}$. Avec un modèle de 0.5B dont 80 à 90 % des réponses sont fausses, la probabilité du modèle est peu informative, et la pondération ajoute du bruit au lieu de l'information. L'étude de la température des poids (section 4.4) le confirme : SD se dégrade quand les poids deviennent plus « plats » mais plus fidèles aux probabilités. Ce résultat est à revérifier sur 8B, où les vraisemblances sont mieux calibrées.
+- **SD reste parmi les meilleures méthodes, sans être toujours en tête.** Ici, SD arrive 1re sur SciQ (à égalité avec Deg), 3e sur TriviaQA et 3e sur NQ. En moyenne, elle dépasse toutes les autres méthodes sauf Deg. P(True) est le seul écart significatif au t-test, mais celui-ci ne porte que sur trois paires : aucun bootstrap apparié ne le confirme sur un jeu pris seul.
+- **La différence majeure est Degree, qui passe devant SD** (0.750 contre 0.703, écart non significatif, $p = 0.21$). Dans le papier, SD bat Deg de 0.4 à 7 points selon le modèle et le jeu. Deg et SD utilisent les mêmes probabilités NLI. Deux choses les séparent : la pondération de SD par $p(y\|x)^{1/L}$ et le crédit de ½ donné à la neutralité. La pondération n'explique qu'une partie de l'écart : la retirer améliore SD sur TriviaQA (+0.05) et NQ (+0.02), mais la dégrade sur SciQ (−0.10). À poids uniformes, ne pas créditer la neutralité est préférable sur les trois jeux (table `report_weights.csv`). Ce résultat est à revérifier sur 8B, où les vraisemblances sont mieux calibrées.
 - **Les méthodes « par question » (SE, NE, PE) sont désavantagées sur SciQ.** Elles donnent le même score à toutes les réponses d'une question, alors que l'évaluation porte sur chaque réponse unique. Sur SciQ, où 20 % des réponses sont correctes mais réparties dans beaucoup de questions, SE tombe au hasard (0.500). C'est précisément l'argument du papier en faveur d'une confiance *par réponse*.
 - Les AUROC sont plus basses que dans le papier sur TriviaQA et SciQ, ce qui est attendu avec un modèle 16 fois plus petit et seulement 20 à 50 positifs. Sur NQ, SD (0.708) est proche du papier (0.710 / 0.680), mais c'est une coïncidence vu l'IC [0.50, 0.86].
 
@@ -110,7 +110,7 @@ Coût mesuré sur le CPU (4 cœurs) : environ 70 s par question pour la généra
 
 ![Sensibilité au nombre de références](figs/cpu_proxy/sensitivity_references_qwen2.5-0.5b_sciq_diverse_beam.png)
 
-**Même tendance que dans le papier.** SD augmente de façon monotone avec M : elle croît vite jusqu'à $M \approx 3$, puis lentement jusqu'à un plateau. SD est déjà la meilleure méthode dès $M = 2$. SE, au contraire, n'en profite pas.
+**Même tendance que dans le papier.** SD augmente de façon monotone avec M : elle croît vite jusqu'à $M \approx 3$, puis lentement jusqu'à un plateau. Deg suit la même courbe. SE, au contraire, n'en profite pas.
 
 ### 4.2 Rang de la réponse cible (Figure 2 du papier)
 
@@ -122,7 +122,7 @@ AUROC de SD selon le rang de la sortie du *diverse beam* (1 = meilleur score de 
 | Deg | 0.619 | 0.602 | 0.709 | 0.453 | 0.614 | 0.756 | 0.827 | 0.889 | 0.542 | 0.636 |
 | SE | 0.688 | 0.422 | 0.577 | 0.447 | 0.381 | 0.494 | 0.490 | 0.519 | 0.396 | 0.443 |
 
-Avec 30 questions, chaque rang ne compte que 30 cibles dont 3 à 8 correctes, donc la courbe est très bruitée (0.48 à 0.87). La seule conclusion robuste est que SD reste au-dessus de 0.5 à tous les rangs, alors que SE descend sous le hasard à 7 rangs sur 10. Le papier conclut que SD est stable selon le rang de la cible, mais ce résultat ne peut pas être vérifié ici.
+Avec 30 questions, chaque rang ne compte que 30 cibles dont 3 à 8 correctes, donc la courbe est très bruitée (0.48 à 0.87). En moyenne sur les rangs, SD et Deg sont à égalité (0.66) et SE est au niveau du hasard (0.49). Le papier conclut que SD est stable selon le rang de la cible, mais ce résultat ne peut pas être vérifié ici.
 
 ### 4.3 Seuil ROUGE-L de correction
 
@@ -142,7 +142,7 @@ Avec 30 questions, chaque rang ne compte que 30 cibles dont 3 à 8 correctes, do
 | SD AUROC | **0.643** | 0.641 | 0.620 | 0.585 | 0.552 |
 | SD AUPR | 0.607 | **0.609** | 0.592 | 0.576 | 0.562 |
 
-Le choix T = 0.1 du papier est confirmé : plus T est bas, mieux c'est. À $T = 0.1$, softmax($z/T$) est presque un argmax, et le poids $p(y\|x)^{1/L}$ vaut environ 1 pour les réponses « gloutonnes » et presque 0 pour les autres. C'est une pondération qui garde surtout la structure, pas la valeur exacte des probabilités. Cela concorde avec la remarque de la section 3 : sur un petit modèle, les probabilités brutes ($T = 1$) sont peu informatives.
+Le choix T = 0.1 du papier est confirmé : plus T est bas, mieux c'est. À $T = 0.1$, softmax($z/T$) est presque un argmax, et le poids $p(y\|x)^{1/L}$ vaut environ 1 pour les réponses « gloutonnes » et presque 0 pour les autres. C'est une pondération qui garde surtout la structure, pas la valeur exacte des probabilités. Ce résultat ne vaut que pour SciQ : c'est le jeu où la pondération est utile (section 3).
 
 ### 4.5 Modèle NLI
 
@@ -154,7 +154,7 @@ Le choix T = 0.1 du papier est confirmé : plus T est bas, mieux c'est. À $T = 
 
 P(True), NL, NE et PE n'utilisent pas la NLI, donc leurs valeurs ne changent pas : 0.554, 0.617, 0.521 et 0.565.
 
-**SD est la méthode la plus stable vis-à-vis du modèle NLI** : son AUROC varie de 0.011 seulement. Deg perd jusqu'à 0.06 et SE varie de 0.10. Sur ce point, la pondération de SD aide : avec un NLI moins bon, SD repasse devant Deg (0.644 contre 0.606 avec deberta-base, 0.633 contre 0.579 avec roberta-large).
+**SD est la plus stable des trois méthodes qui utilisent la NLI** : son AUROC varie de 0.011 seulement. Deg perd jusqu'à 0.06 et SE varie de 0.10. Sur ce point, la pondération de SD aide : avec un NLI moins bon, SD repasse devant Deg (0.644 contre 0.606 avec deberta-base, 0.633 contre 0.579 avec roberta-large).
 
 ### 4.6 Méthode d'échantillonnage (diverse beam vs échantillonnage multinomial)
 
@@ -179,8 +179,8 @@ SD fonctionne aussi avec l'échantillonnage, et y obtient même de meilleures AU
    - SD est robuste au seuil de correction ;
    - une température de poids basse ($T = 0.1$) est la meilleure.
 
-   Deux observations en plus : SD est la méthode la moins sensible au choix du modèle NLI, et elle fonctionne aussi avec des références échantillonnées, ce qui prépare la partie 2.
-3. **Un constat n'est pas reproduit à cette échelle : SD > Degree.** Notre hypothèse est que les vraisemblances d'un modèle de 0.5B, faux à 80–90 %, sont trop peu informatives pour que la pondération de SD apporte quelque chose. SD ne passe devant Deg que lorsque le modèle NLI est moins bon (section 4.5). C'est le premier point à vérifier sur GPU.
+   Deux observations en plus : SD est la moins sensible au choix du modèle NLI parmi les méthodes qui l'utilisent, et elle fonctionne aussi avec des références échantillonnées, ce qui prépare la partie 2.
+3. **Un constat n'est pas reproduit à cette échelle : SD > Degree.** La pondération par la vraisemblance, utile sur SciQ seulement, n'explique qu'une partie de l'écart (section 3). SD ne passe devant Deg que lorsque le modèle NLI est moins bon (section 4.5). C'est le premier point à vérifier sur GPU.
 4. **Limites.** Il n'y a que 30 questions par jeu de données et peu de réponses correctes, donc des IC larges. Le modèle est un proxy, et il n'y a pas de comparaison chiffrée possible avec le papier.
 
 ## 6. Lancer les runs complets (GPU)

@@ -1,6 +1,65 @@
 \section{Études de sensibilité}
 \label{sec:sensibilite}
-% TODO (résultats de results/02_sensitivity.ipynb) :
-% - Nombre de générations M (1 à 10) : SD contre SE -> peut-on réduire le nombre de générations ?
-% - Modèle NLI (deberta-large-mnli contre d'autres) -> influence du modèle NLI ?
-% - Paramètres de génération : température, diverse beam search contre échantillonnage.
+
+Ces études portent sur SciQ, le jeu qui compte le plus de réponses justes, avec le même modèle. Les
+intervalles restant larges (environ $\pm 0.15$), nous ne commentons que des tendances.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=\linewidth]{sensibilite}
+  \caption{AUROC sur SciQ selon (a) le nombre de références, (b) le rang de la cible parmi les
+  sorties du \emph{diverse beam search}, (c) le seuil de correction et (d) la température des poids.
+  Pointillé vertical : valeur de l'article. Trait gris : hasard.}
+  \label{fig:sensibilite}
+\end{figure}
+
+\paragraph{Nombre de références.} SD progresse de 0.54 à 0.62 entre une et trois références, puis
+de moins de 0.02 entre quatre et dix (figure~\ref{fig:sensibilite}a). L'article conclut
+aussi que quatre suffisent. Deg suit la même courbe ; SE ne profite pas des réponses ajoutées.
+
+\paragraph{Rang de la cible.} L'article trouve SD stable quel que soit le groupe de faisceaux dont
+vient la cible. Avec 30 cibles par rang, nos valeurs vont de 0.48 à 0.87
+(figure~\ref{fig:sensibilite}b) et ne permettent pas de le vérifier. En moyenne sur les rangs, SD et
+Deg sont à égalité (0.66) et SE au hasard (0.49). Notons que \texttt{generate()} trie ses sorties par
+score : l'indice utilisé par les auteurs est un rang, non un numéro de groupe.
+
+\paragraph{Seuil de correction.} L'AUROC de SD varie de moins de 0.05 entre les seuils 0.1 et 1
+(figure~\ref{fig:sensibilite}c), alors que la part de réponses justes passe de 26 à 6\,\%. Deg passe
+toutefois devant à partir de 0.5, alors que SD reste première dans l'article.
+
+\paragraph{Température des poids.} La valeur $T = 0.1$ de l'article est ici la meilleure :
+l'AUROC baisse régulièrement jusqu'à 0.55 pour $T = 2$ (figure~\ref{fig:sensibilite}d), proche des
+0.55 obtenus avec des poids uniformes. Cela confirme que les vraisemblances sont utiles sur SciQ,
+mais le tableau~\ref{tab:decomposition} invite à ne pas le généraliser aux autres jeux.
+
+\begin{table}[!htb]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{llcccccccc}
+    \toprule
+    & & & \multicolumn{6}{c}{AUROC} & AUPR \\
+    \cmidrule(lr){4-9} \cmidrule(l){10-10}
+    Génération & Modèle NLI & Justes & SD & Deg & SE & NL & NE & PE & SD \\
+    \midrule
+    \emph{diverse beam} & DeBERTa-large & 20\,\% & 0.64 & 0.64 & 0.50 & 0.62 & 0.52 & 0.56 & 0.61 \\
+    & DeBERTa-base & 20\,\% & 0.64 & 0.61 & 0.44 & --- & --- & --- & 0.60 \\
+    & RoBERTa-large & 20\,\% & 0.63 & 0.58 & 0.53 & --- & --- & --- & 0.61 \\
+    \midrule
+    échantillonnage, $T = 0.5$ & DeBERTa-large & 23\,\% & 0.72 & 0.72 & 0.43 & 0.60 & 0.49 & 0.65 & 0.67 \\
+    échantillonnage, $T = 1$ & DeBERTa-large & 13\,\% & 0.75 & 0.76 & 0.59 & 0.76 & 0.68 & 0.56 & 0.68 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Influence du modèle NLI et du mode de génération (SciQ). Première ligne : réglage de
+  l'article. Tirets : méthode indépendante de la NLI, valeur inchangée.}
+  \label{tab:nli-generation}
+\end{table}
+
+\paragraph{Modèle NLI.} Des trois méthodes qui en dépendent, SD est la moins sensible : son AUROC
+varie de 0.01, contre 0.06 pour Deg et 0.10 pour SE (tableau~\ref{tab:nli-generation}). SD et Deg,
+à égalité avec DeBERTa-large, sont ainsi départagées en faveur de SD par les deux autres modèles.
+
+\paragraph{Mode de génération.} Avec dix réponses échantillonnées au lieu du \emph{diverse beam
+search}, SD atteint 0.72 et 0.75. Ces valeurs ne se comparent pas à 0.64, car les réponses évaluées
+et la part de réponses justes changent ; SD et Deg restent à égalité. L'estimateur fonctionne donc
+avec un simple échantillonnage, seul praticable pour les modèles de raisonnement.

@@ -1,8 +1,101 @@
-\section{Expériences sur deux LLM}
+\section{Expériences}
 \label{sec:experiences}
-% TODO (résultats de results/01_reimplementation.ipynb) :
-% - Modèles : à préciser ; jeux de données : TriviaQA, SciQ, NQ-open.
-% - Tableau principal : AUROC / AUPR par méthode.
-% - Comparaison avec les chiffres du papier : ce qui est reproduit et ce qui ne l'est pas.
-% - Question : une densité élevée garantit-elle une réponse juste ?
-%   (histogrammes de SD, exemples d'erreurs confiantes : hallucinations cohérentes)
+
+\paragraph{Conditions.} Les ressources disponibles n'ont pas permis d'évaluer les modèles de 7 à 8
+milliards de paramètres de l'article. Nous appliquons son protocole à un modèle 16 fois plus petit,
+Qwen2.5-0.5B dans sa version \emph{instruct} (CPU, float32), sur 30 questions par jeu. On obtient 241, 249 et 281 réponses
+distinctes sur TriviaQA, SciQ et NQ-open, dont seulement 24, 51 et 19 justes, réparties sur 13, 22
+et 7 questions. Ces résultats vérifient que la chaîne fonctionne et donnent des tendances ;
+ils ne reproduisent pas les chiffres de l'article.
+
+\begin{table}[!htb]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{lcccc@{\hspace{9pt}}ccc@{\hspace{9pt}}cc}
+    \toprule
+    & \multicolumn{4}{c}{AUROC, Qwen2.5-0.5B} & \multicolumn{3}{c}{AUPR} & \multicolumn{2}{c}{Article (moy.)} \\
+    \cmidrule(r{9pt}){2-5} \cmidrule(r{9pt}){6-8} \cmidrule{9-10}
+    & TriviaQA & SciQ & NQ-open & Moy. & Triv. & SciQ & NQ & Llama & Mistral \\
+    \midrule
+    SD & 0.76 \ic{0.63}{0.86} & \textbf{0.64} \ic{0.49}{0.79} & 0.71 \ic{0.46}{0.86} & 0.70 & \textbf{0.63} & \textbf{0.61} & 0.58 & \textbf{0.79} & \textbf{0.77} \\
+    Deg & \textbf{0.82} \ic{0.71}{0.89} & \textbf{0.64} \ic{0.49}{0.77} & \textbf{0.79} \ic{0.56}{0.92} & \textbf{0.75} & \textbf{0.63} & \textbf{0.61} & \textbf{0.60} & 0.74 & 0.75 \\
+    SE & 0.78 \ic{0.64}{0.87} & 0.50 \ic{0.38}{0.62} & 0.69 \ic{0.40}{0.86} & 0.66 & \textbf{0.63} & 0.51 & 0.55 & 0.62 & 0.64 \\
+    NE & 0.72 \ic{0.57}{0.83} & 0.52 \ic{0.36}{0.68} & 0.73 \ic{0.44}{0.92} & 0.66 & 0.61 & 0.55 & 0.58 & 0.61 & 0.61 \\
+    P(True) & 0.68 \ic{0.50}{0.80} & 0.55 \ic{0.47}{0.64} & 0.63 \ic{0.47}{0.73} & 0.62 & 0.57 & 0.53 & 0.53 & 0.58 & 0.56 \\
+    NL & 0.63 \ic{0.48}{0.77} & 0.62 \ic{0.51}{0.72} & 0.57 \ic{0.29}{0.72} & 0.60 & 0.60 & 0.59 & 0.57 & 0.71 & 0.68 \\
+    PE & 0.73 \ic{0.60}{0.87} & 0.56 \ic{0.44}{0.68} & 0.46 \ic{0.26}{0.70} & 0.59 & 0.58 & 0.54 & 0.51 & 0.63 & 0.57 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Réponses distinctes, intervalles à 95\,\% entre crochets. En gras : meilleure valeur, ex
+  æquo compris. À droite : AUROC de l'article (Llama-3-8B, Mistral-7B), moyenne des mêmes jeux.}
+  \label{tab:main}
+\end{table}
+
+\subsection{Comparaison des méthodes}
+
+SD est deuxième en moyenne, derrière Deg et devant SE, NE, P(True), NL et PE
+(tableau~\ref{tab:main}). Elle partage la première place sur SciQ et arrive troisième ailleurs. Comme dans l'article, les deux méthodes qui notent chaque réponse par
+comparaison sémantique sont en tête ; mais l'ordre entre elles s'inverse.
+
+Presque aucun écart n'est établi. Sur les 18 écarts appariés entre SD et une autre méthode, un seul
+intervalle exclut 0, et il est défavorable à SD : $-0.08$ \ic{$-0.16$}{$-0.02$} face à Deg sur
+NQ-open. Le test de l'article (Student apparié sur les jeux) donne un gain moyen de SD de $+0.08$ sur
+P(True) ($p = 0.003$), $+0.12$ sur PE ($p = 0.22$), $+0.10$ sur NL ($p = 0.12$), $+0.05$ sur SE
+($p = 0.47$) et NE ($p = 0.39$), et de $-0.05$ sur Deg ($p = 0.21$). Il ne repose ici que
+sur trois paires : même le premier résultat est fragile, et le bootstrap ne le confirme sur aucun jeu.
+
+Les méthodes qui notent la question sont proches du hasard sur SciQ (0.50 à 0.56). Par construction,
+elles ne séparent pas deux réponses à la même question : c'est l'argument de l'article en faveur
+d'un score par réponse. SE reste pourtant deuxième sur TriviaQA.
+
+\subsection{Pourquoi Deg dépasse-t-elle SD ?}
+\label{sec:deg}
+
+L'article observe deux cas où Deg l'emporte, et les attribue à des vraisemblances mal calibrées, que
+Deg ignore. Nous testons cette explication en croisant les deux différences entre les méthodes : les
+poids et le crédit de $\frac12$ accordé à la neutralité (tableau~\ref{tab:decomposition}, gauche).
+Elle n'est que partielle. Retirer les poids de SD améliore l'AUROC sur TriviaQA ($+0.05$) et un peu
+sur NQ-open ($+0.02$), mais la dégrade sur SciQ ($-0.10$). À poids uniformes, ne pas créditer la
+neutralité est en revanche préférable sur les trois jeux ($+0.01$, $+0.09$ et $+0.06$). Ce ne sont
+que des tendances : pour les poids, les trois intervalles contiennent 0.
+
+\begin{table}[!htb]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}[t]{llcccc}
+    \toprule
+    Similarité & Poids & Triv. & SciQ & NQ & Moy. \\
+    \midrule
+    $\overline p_e + \frac12 \overline p_n$ & $w_i$ (SD) & 0.76 & 0.64 & 0.71 & 0.70 \\
+    $\overline p_e + \frac12 \overline p_n$ & uniformes & 0.81 & 0.55 & 0.73 & 0.70 \\
+    $\overline p_e$ & $w_i$ & 0.76 & 0.67 & 0.70 & 0.71 \\
+    $\overline p_e$ & uniformes (Deg) & 0.82 & 0.64 & 0.79 & 0.75 \\
+    \bottomrule
+  \end{tabular}\hfill
+  \begin{tabular}[t]{lccc}
+    \toprule
+    Réponses & Triv. & SciQ & NQ \\
+    \midrule
+    toutes & 10\,\% & 20\,\% & 7\,\% \\
+    $\SD > 0.5$ & 26\,\% & 27\,\% & 17\,\% \\
+    $\SD > 0.9$ & 24\,\% & 43\,\% & 27\,\% \\
+    \bottomrule
+  \end{tabular}
+  \caption{À gauche : AUROC selon la similarité et les poids. À droite : part de réponses justes
+  parmi les réponses de forte densité.}
+  \label{tab:decomposition}
+\end{table}
+
+\subsection{Une densité élevée garantit-elle une réponse juste ?}
+\label{sec:densite-correction}
+
+Non. Les réponses de densité supérieure à 0.9 sont plus souvent justes que l'ensemble (34\,\% contre
+12\,\%, tous jeux confondus), mais deux sur trois sont comptées fausses
+(tableau~\ref{tab:decomposition}, droite). Certaines sont de vraies \emph{erreurs confiantes} : pour
+le métal le plus abondant de la croûte terrestre, le modèle répond \og iron \fg{} avec une densité
+de 0.996, au lieu de l'aluminium. D'autres viennent du critère de correction : \og sediment \fg{}
+est refusé pour \og sediments \fg{}, et \og Apple \fg{} pour \og Apples \fg{}, car ROUGE-L compare
+des mots exacts. SD mesure donc bien la cohérence du modèle, et une partie de ses erreurs apparentes
+viennent de l'étiquetage.
